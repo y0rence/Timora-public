@@ -1,0 +1,20 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="12dp" android:background="@drawable/widget_background">
+    <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Timora" android:textSize="11sp" android:textColor="@color/widget_accent" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/widget_label" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:textSize="12sp" android:textColor="@color/widget_ink2" android:maxLines="1" />
+    <!-- Название занимает всё свободное место и подгоняет размер: длинное «Математический анализ» не рвётся посреди слова и не вытесняет отсчёт. -->
+    <TextView android:id="@+id/widget_name" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:layout_marginTop="2dp" android:gravity="center_vertical|start" android:textColor="@color/widget_ink" android:textStyle="bold"
+        android:autoSizeTextType="uniform" android:autoSizeMinTextSize="11sp" android:autoSizeMaxTextSize="20sp" android:autoSizeStepGranularity="1sp"
+        android:maxLines="3" android:ellipsize="end" />
+    <TextView android:id="@+id/widget_countdown" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:textSize="15sp" android:textColor="@color/widget_accent" android:textStyle="bold" android:maxLines="1" />
+    <TextView android:id="@+id/widget_detail" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="2dp" android:textSize="11sp" android:textColor="@color/widget_ink" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/widget_following" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="3dp" android:textSize="11sp" android:textColor="@color/widget_ink2"
+        android:maxLines="1" android:ellipsize="end" android:visibility="gone" />
+</LinearLayout>

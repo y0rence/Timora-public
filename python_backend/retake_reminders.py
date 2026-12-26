@@ -1,0 +1,230 @@
+"""Напоминания о пересдачах (27.10.2026).
+
+В списке пересдач у каждой есть колокольчик: подписался — бот (Telegram и/или ВКонтакте, где подключён) пишет
+накануне вечером («Завтра пересдача…») и за два часа до начала. Подписка — на конкретную пересдачу группы по ключу
+(retakes.retake_key): если кафедра перенесёт дату, напоминание придёт к новой дате. Пересдача прошла — подписка
+удаляется. Всей группе ничего не рассылается: пересдачи касаются только тех, у кого долг.
+
+Таблица retake_subs(user_id, key, grp, eve_day, soon_day, created_at). Удаляется вместе с аккаунтом (users.forget).
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import sqlite3
+import time
+from datetime import datetime, timedelta
+from typing import Any, Awaitable, Callable, Optional
+
+import retakes
+
+log = logging.getLogger("timora.retake_reminders")
+
+DB_PATH = ""
+CHECK_EVERY = 600
+EVENING_HOUR = 18
+SOON = timedelta(hours=2)
+MAX_SUBS = 30
+_STATE: dict[str, Any] = {"task": None}
+
+Sender = Callable[[str, str], Awaitable[bool]]
+
+
+class ReminderError(Exception):
+    pass
+
+
+def configure(db_path: str) -> None:
+    global DB_PATH
+    DB_PATH = db_path
+    connection = _connection()
+    if not connection:
+        return
+    try:
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS retake_subs (
+                user_id    TEXT NOT NULL,
+                key        TEXT NOT NULL,
+                grp        TEXT NOT NULL,
+                eve_day    TEXT NOT NULL DEFAULT '',
+                soon_day   TEXT NOT NULL DEFAULT '',
+                created_at REAL NOT NULL,
+                PRIMARY KEY (user_id, key)
+            )""")
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def _connection() -> Optional[sqlite3.Connection]:
+    if not DB_PATH:
+        return None
+    connection = sqlite3.connect(DB_PATH, timeout=10)
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+def keys_for(user_id: str, group: str) -> list[str]:
+    connection = _connection()
+    if not connection:
+        return []
+    try:
+        rows = connection.execute("SELECT key FROM retake_subs WHERE user_id=? AND grp=?",
+                                  (user_id, retakes.canon(group))).fetchall()
+        return [row["key"] for row in rows]
+    finally:
+        connection.close()
+
+
+async def subscribe(user_id: str, group: str, key: str, on: bool) -> dict[str, Any]:
+    """Подписка на пересдачу группы. Ключ проверяется по текущей таблице — чужой мусор не сохраняем."""
+    connection = _connection()
+    if not connection:
+        raise ReminderError("База недоступна, попробуйте позже.")
+    try:
+        if not on:
+            connection.execute("DELETE FROM retake_subs WHERE user_id=? AND key=?", (user_id, key))
+            connection.commit()
+            return {"ok": True, "on": False}
+    finally:
+        connection.close()
+    items = await retakes.for_group(group)
+    if not any(item["key"] == key for item in items):
+        raise ReminderError("Эту пересдачу не нашли в таблице — обновите список.")
+    connection = _connection()
+    if not connection:
+        raise ReminderError("База недоступна, попробуйте позже.")
+    try:
+        count = connection.execute("SELECT COUNT(*) FROM retake_subs WHERE user_id=?", (user_id,)).fetchone()[0]
+        if count >= MAX_SUBS:
+            raise ReminderError(f"Можно следить не больше чем за {MAX_SUBS} пересдачами.")
+        connection.execute("INSERT OR IGNORE INTO retake_subs(user_id, key, grp, created_at) VALUES(?, ?, ?, ?)",
+                           (user_id, key, retakes.canon(group), time.time()))
+        connection.commit()
+        return {"ok": True, "on": True}
+    finally:
+        connection.close()
+
+
+def _starts(item: dict[str, Any]) -> Optional[datetime]:
+    """Начало пересдачи по Новосибирску; без времени — 9:00 (для вечернего напоминания хватает дня).
+
+    Час не из 0–23 или минуты не из 0–59 («24.00» в таблице вуза) — считаем время неизвестным:
+    одна кривая строка не должна ронять напоминания всем группам.
+    """
+    if not item.get("day"):
+        return None
+    hours, minutes = 9, 0
+    if item.get("time") and ":" in item["time"]:
+        try:
+            parsed = [int(part) for part in item["time"].split(":")[:2]]
+        except ValueError:
+            parsed = []
+        if len(parsed) == 2 and 0 <= parsed[0] <= 23 and 0 <= parsed[1] <= 59:
+            hours, minutes = parsed
+    day = datetime.fromisoformat(item["day"])
+    return day.replace(hour=hours, minute=minutes, tzinfo=retakes._NSK)
+
+
+def message(item: dict[str, Any], soon: bool) -> str:
+    when = item.get("time") or "время уточняйте на кафедре"
+    head = f"⏰ Через пару часов пересдача" if soon else f"📌 Завтра пересдача"
+    lines = [f"{head}: {item['discipline']}" + (f" ({item['control'].lower()})" if item.get("control") else ""),
+             f"{item['date'] or item['day']} · {when}"]
+    if item.get("room"):
+        lines.append(f"Где: {item['room']}")
+    if item.get("teacher"):
+        lines.append(f"Преподаватель: {item['teacher']}")
+    if item.get("note"):
+        lines.append(item["note"])
+    lines.append("Удачи! Напоминание выключается в Timora: «Пересдачи» → колокольчик.")
+    return "\n".join(lines)
+
+
+async def run_once(send: Sender, now: Optional[datetime] = None) -> int:
+    """Отправить, что пора. Возвращает число отправленных напоминаний."""
+    connection = _connection()
+    if not connection:
+        return 0
+    try:
+        subs = connection.execute("SELECT * FROM retake_subs").fetchall()
+    finally:
+        connection.close()
+    if not subs:
+        return 0
+    now = now or datetime.now(retakes._NSK)
+    by_group: dict[str, dict[str, dict[str, Any]]] = {}
+    sent = 0
+    for sub in subs:
+        try:
+            if sub["grp"] not in by_group:
+                by_group[sub["grp"]] = {item["key"]: item for item in await retakes.for_group(sub["grp"])}
+            item = by_group[sub["grp"]].get(sub["key"])
+            starts = _starts(item) if item else None
+            updates: dict[str, str] = {}
+            if item is None:
+                # Пересдача прошла (или её убрали из таблицы) — подписка больше не нужна. Пустой список группы —
+                # скорее сбой таблицы: подписки не трогаем.
+                if by_group[sub["grp"]]:
+                    _delete(sub["user_id"], sub["key"])
+                continue
+            if starts is None:
+                continue
+            day = item["day"]
+            evening = (starts - timedelta(days=1)).replace(hour=EVENING_HOUR, minute=0)
+            if sub["eve_day"] != day and evening <= now < starts.replace(hour=0, minute=0):
+                if await send(sub["user_id"], message(item, soon=False)):
+                    updates["eve_day"] = day
+                    sent += 1
+            if item.get("time") and sub["soon_day"] != day and timedelta(0) < starts - now <= SOON:
+                if await send(sub["user_id"], message(item, soon=True)):
+                    updates["soon_day"] = day
+                    sent += 1
+            if updates:
+                _update(sub["user_id"], sub["key"], updates)
+        except Exception as error:
+            # Одна битая запись таблицы вуза (дата, время) не должна останавливать напоминания всем группам.
+            log.warning("retake reminders: подписка %s/%s пропущена (%r)", sub["user_id"], sub["key"], error)
+    return sent
+
+
+def _delete(user_id: str, key: str) -> None:
+    connection = _connection()
+    if connection:
+        try:
+            connection.execute("DELETE FROM retake_subs WHERE user_id=? AND key=?", (user_id, key))
+            connection.commit()
+        finally:
+            connection.close()
+
+
+def _update(user_id: str, key: str, values: dict[str, str]) -> None:
+    connection = _connection()
+    if connection:
+        try:
+            for column, value in values.items():
+                if column in ("eve_day", "soon_day"):
+                    connection.execute(f"UPDATE retake_subs SET {column}=? WHERE user_id=? AND key=?",
+                                       (value, user_id, key))
+            connection.commit()
+        finally:
+            connection.close()
+
+
+async def _loop(send: Sender) -> None:
+    await asyncio.sleep(60)
+    while True:
+        try:
+            sent = await run_once(send)
+            if sent:
+                log.info("retake reminders: sent %d", sent)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            log.warning("retake reminders: run failed: %r", error)
+        await asyncio.sleep(CHECK_EVERY)
+
+
+def start(send: Sender) -> None:
+    if _STATE.get("task") is None:
+        _STATE["task"] = asyncio.create_task(_loop(send))

@@ -1,0 +1,5 @@
+"NSFaceIDUsageDescription" = "Face ID protects your grades, journal and notes in Timora if you turned on the app lock.";
+"NSCalendarsUsageDescription" = "To add classes from your schedule to your Calendar with reminders.";
+"NSCalendarsWriteOnlyAccessUsageDescription" = "To add classes from your schedule to your Calendar with reminders.";
+"NSLocationWhenInUseUsageDescription" = "To show your position near the university buildings and confirm your check-in at a class. Only the distance to the building is saved, not the coordinates.";
+"Checkin" = "Checking in at a class needs precise location: approximate location can be off by kilometres.";

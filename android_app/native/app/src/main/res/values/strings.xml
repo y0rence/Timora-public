@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_schedule_description">Пары выбранного дня списком: что идёт сейчас и что дальше. Стрелки листают дни.</string>
+    <string name="widget_next_description">Ближайшая пара крупно, с обратным отсчётом: сколько осталось и когда начало.</string>
+    <string name="widget_certificates_description">Заявки на справки из ЭИОС и этап каждой: подана, в обработке, готова.</string>
+</resources>

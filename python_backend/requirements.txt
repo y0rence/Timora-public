@@ -1,0 +1,24 @@
+fastapi==0.142.2
+starlette==1.7.0
+httpx==0.28.1
+h2==4.4.1
+uvicorn[standard]==0.34.0
+beautifulsoup4==4.12.3
+aiohttp==3.14.4
+cryptography==50.0.2
+xlrd==2.0.1
+openpyxl==3.1.5
+pdfplumber==0.11.10
+pypdf==7.4.2
+multidict==6.9.1
+telethon==1.45.0
+# Фото профиля, баннеры, распознавание вложений. 12.3.0 — 8 уязвимостей декодеров (pip-audit 21.10.2026).
+pillow==13.0.0
+certifi==2026.10.19
+# Транзитивные зависимости с известными уязвимостями (pip-audit 13.11.2026): pyasn1 0.6.4 — 4 CVE, soupsieve 2.9.2 — 2 CVE.
+# 15.11.2026: soupsieve 2.10 — ещё 3 CVE (126190: полиномиальное время селектора на глубоко вложенном HTML —
+# а мы разбираем чужие страницы вузов; 126191, 126193). Исправлено в 4.0; 4.x требует Python ≥ 3.11.5.
+pyasn1==0.6.5
+soupsieve==4.1
+# The service environment includes this transitive dependency. 1.45.2 fixes CVE-2026-126360.
+opentelemetry-api==1.45.2

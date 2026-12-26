@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Знак Яндекс ID: красный круг #FC3F1D и белая «Я». -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="44dp" android:height="44dp" android:viewportWidth="44" android:viewportHeight="44">
+    <path android:fillColor="#FC3F1D" android:pathData="M0,22a22,22 0,1 0,44 0a22,22 0,1 0,-44 0Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M25.2438,12.3208H23.0173C18.9357,12.3208 16.7917,14.3829 16.7917,17.4292C16.7917,20.8743 18.2765,22.4744 21.3246,24.5376L23.8325,26.2276L16.6275,37H11.25L17.7128,27.3598C13.9956,24.6957 11.9068,22.1945 11.9068,17.8445C11.9068,12.3897 15.7072,8.66669 22.9994,8.66669H30.2508V36.9998H25.2438V12.3208Z" />
+</vector>

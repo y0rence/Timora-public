@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_surface">#1C1C21</color>
+    <color name="widget_stroke">#2E2E36</color>
+    <color name="widget_ink">#F2F2F4</color>
+    <color name="widget_ink2">#A3A3AD</color>
+    <color name="widget_accent">#6AA2FF</color>
+    <color name="widget_now">#25324A</color>
+    <color name="widget_ok">#4CC38A</color>
+    <color name="widget_warn">#D9A441</color>
+    <color name="widget_bad">#FF7B6B</color>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#141414</color>
+    <!-- Виджеты: светлая палитра; values-night/colors.xml переопределяет её для тёмной темы телефона. -->
+    <color name="widget_surface">#FFFFFF</color>
+    <color name="widget_stroke">#E9EEF4</color>
+    <color name="widget_ink">#17283E</color>
+    <color name="widget_ink2">#68788F</color>
+    <color name="widget_accent">#0866FF</color>
+    <color name="widget_now">#E8F0FF</color>
+    <color name="widget_ok">#1E8E4E</color>
+    <color name="widget_warn">#B07B26</color>
+    <color name="widget_bad">#C0392B</color>
+</resources>

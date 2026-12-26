@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Имена ключей localStorage мини-приложения"
+condition = "AND"
+paths = ['''^python_backend/miniapp/app\.js$''']
+regexTarget = "secret"
+regexes = ['''^timora\.(schedule\.v2|teachers\.v1|exams\.v2)$''']

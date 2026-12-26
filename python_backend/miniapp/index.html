@@ -1,0 +1,869 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<title>Timora</title>
+<!-- SDK мессенджера и словарь подключает boot.js через document.write — он узнаёт о них только после своей
+     загрузки и выполнения, то есть на круг сети позже. preload отдаёт те же адреса браузеру сразу: скрипты уже
+     лежат в кэше, когда boot.js их добавит. Адреса и номера версий должны совпадать с boot.js. -->
+<link rel="preload" as="script" href="telegram-web-app.js?v=1">
+<link rel="preload" as="script" href="i18n.js?v=75">
+<link rel="stylesheet" href="styles.css?v=96">
+<!-- Загрузчик сразу сообщает ВКонтакте, что мини-апп открыт, и подключает SDK мессенджера.
+     Всё остальное — defer: качается параллельно, выполняется после разбора страницы. -->
+<script src="boot.js?v=77"></script>
+<script src="apiroute.js?v=5" defer></script>
+<script src="icons.js?v=1" defer></script>
+<script src="app.js?v=118" defer></script>
+<!-- holidays.js, sheets.js и retakes.js подключает app.js после первой отрисовки (LATE_MODULES). -->
+</head>
+<body>
+
+<!-- Баннер технических работ: показывается, когда сервер потерял доступ к данным
+     вуза, и исчезает сам, как только связь восстановилась. -->
+<div id="maintenance" class="maintenance" hidden>
+  <div class="maintenance-icon">🛠</div>
+  <div class="grow">
+    <div class="strong" id="maintenance-title"></div>
+    <div class="muted" id="maintenance-text"></div>
+  </div>
+  <button class="maintenance-close" id="maintenance-close" aria-label="Скрыть сообщение">✕</button>
+</div>
+<div id="session-connection" class="session-connection row between" hidden>
+  <span id="session-connection-message" role="status"></span>
+  <button type="button" class="secondary small" id="session-connection-retry">Повторить</button>
+</div>
+
+<!-- Выбор учебного заведения: показывается первым, пока вуз не выбран -->
+<section id="screen-institution" class="screen">
+  <div class="wordmark">Timora</div>
+  <h1 class="title">Выберите вуз</h1>
+  <p class="subtitle">От него зависят расписание, группы и доступные сервисы</p>
+  <input id="institution-search" placeholder="Поиск по названию" autocomplete="off" style="margin-top:18px">
+  <div id="institution-list" style="margin-top:14px"></div>
+</section>
+
+<!-- Главная -->
+<section id="screen-home" class="screen active">
+  <!-- Верхний рекламный баннер (1200×200). Нет рекламы — блок не занимает места. -->
+  <div id="home-promo-top"></div>
+  <div class="seasonal-heading"><div class="wordmark">Timora</div><div class="seasonal-header" id="holiday-header-home" hidden aria-hidden="true"></div></div>
+  <h1 class="title" id="greeting">Привет</h1>
+  <p class="subtitle" id="today-date"></p>
+  <aside class="app-download-offer" id="app-download-offer" aria-labelledby="app-download-title" hidden>
+    <div class="app-download-heading">
+      <img src="timora-install-icon.png" width="50" height="50" alt="" class="app-download-icon">
+      <div class="app-download-copy">
+        <h2 id="app-download-title">Скачайте Timora</h2>
+        <p>Виджеты с расписанием и напоминания о парах.</p>
+      </div>
+    </div>
+    <button type="button" class="app-download-close" id="app-download-close" aria-label="Закрыть предложение">
+      <span aria-hidden="true">×</span>
+    </button>
+    <div class="app-download-platforms" id="app-download-platforms">
+      <a href="https://apps.apple.com/us/app/timora-table/id6809709036" target="_blank" rel="noopener noreferrer" data-download-platform="ios">
+        <span class="app-download-option"><strong>App Store</strong><small>iPhone и iPad</small></span>
+        <span class="app-download-arrow" aria-hidden="true">↗</span>
+      </a>
+      <a href="https://mytimora.ru/android/?utm_source=timora_miniapp&amp;utm_medium=install_offer" target="_blank" rel="noopener noreferrer" data-download-platform="android">
+        <span class="app-download-option"><strong>Скачать APK</strong><small>Android</small></span>
+        <span class="app-download-arrow" aria-hidden="true">↗</span>
+      </a>
+    </div>
+  </aside>
+  <div class="home-columns">
+    <div class="home-overview">
+      <div id="home-next"><div class="card" role="status">Загружаем расписание…</div></div>
+      <div id="home-promo"></div>
+    </div>
+    <div class="home-day">
+      <div class="row between home-day-heading">
+        <h2 class="section">Сегодня</h2>
+        <span class="tertiary" id="home-day-group"></span>
+      </div>
+      <div id="home-today"></div>
+    </div>
+  </div>
+</section>
+
+<!-- Расписание -->
+<section id="screen-schedule" class="screen">
+  <button type="button" id="lessons-edit" class="pencil" hidden aria-label="Изменить расписание группы" title="Изменить расписание группы">✏️</button>
+  <div class="wordmark">Timora</div>
+  <div class="seasonal-heading"><h1 class="title">Расписание</h1><div class="seasonal-header" id="holiday-header-schedule" hidden aria-hidden="true"></div></div>
+  <p class="subtitle" id="week-title"></p>
+  <div class="weekstrip" id="weekstrip"></div>
+  <div class="weeknav">
+    <button id="week-prev">‹ Прошлая</button>
+    <button id="week-today">Сегодня</button>
+    <button id="week-next">Следующая ›</button>
+  </div>
+  <div class="row schedule-tools">
+    <button type="button" class="secondary" id="schedule-week-board" aria-pressed="false">Вся неделя</button>
+    <button type="button" class="secondary" id="schedule-favorites">Избранное</button>
+    <button type="button" class="secondary" id="schedule-export" aria-label="Экспорт дня в календарь">В календарь</button>
+  </div>
+  <p id="schedule-session-caption" class="schedule-session-caption" hidden>Зимняя сессия · с 23 декабря по 29 января</p>
+  <div id="schedule-list" style="margin-top:18px"></div>
+</section>
+
+<!-- Учёба -->
+<section id="screen-study" class="screen">
+  <div class="wordmark">Timora</div>
+  <div class="seasonal-heading"><h1 class="title">Учёба</h1><div class="seasonal-header" id="holiday-header-study" hidden aria-hidden="true"></div></div>
+  <p class="subtitle">Оценки, предметы и сессия</p>
+  <div class="card ink shadow study-avg" id="study-avg-card" role="button" tabindex="0" style="margin-top:18px" data-eios-only>
+    <div class="row between">
+      <div class="on-ink-muted">Средний балл · за всё время</div>
+      <span class="on-ink-muted">›</span>
+    </div>
+    <div class="row" style="margin-top:8px; align-items:baseline; gap:10px">
+      <div class="metric-lg" id="study-average">—</div>
+      <div class="on-ink-muted" id="study-average-note"></div>
+      <span class="grow"></span>
+      <span class="level-pill" id="study-level" hidden></span>
+    </div>
+    <div class="level-bar" id="study-level-bar" hidden><i class="z-low" id="study-zone-low"></i><i class="z-mid" id="study-zone-mid"></i><i class="z-high" id="study-zone-high"></i><b id="study-level-dot"></b></div>
+    <div class="avg-pills" id="study-avg-pills"></div>
+  </div>
+  <!-- Свои Google-таблицы (sheets.js): вся таблица, своя строка выделена -->
+  <div class="row between sheets-head">
+    <h2 class="section" style="margin:0">Мои таблицы</h2>
+    <span class="row" style="gap:6px"><button type="button" class="secondary sheets-add" id="sheets-add-group" hidden>＋ Для группы</button><button type="button" class="secondary sheets-add" id="sheets-add">＋ Добавить</button></span>
+  </div>
+  <div id="sheets-list"></div>
+  <button type="button" class="card compact row between textbooks-entry" id="textbooks-open">
+    <span>Мои учебники</span><span aria-hidden="true">›</span>
+  </button>
+
+  <div id="study-soon"></div>
+  <!-- Пересдачи из общей таблицы СибГУТИ (retakes.js): все сессии, «прошла», напоминание в боте -->
+  <section id="study-exam-preview" hidden>
+    <h2 class="section">Ближайшие экзамены и консультации</h2>
+    <div id="study-exams"></div>
+  </section>
+  <div class="study-tools" style="margin-top:21px">
+    <h2 class="section" style="margin:0 0 9px">Полезное</h2>
+    <button type="button" class="card compact row between study-practice-entry" id="study-cards-open">
+      <span>Карточки для заучивания</span><span aria-hidden="true">›</span>
+    </button>
+    <button type="button" class="card compact row between study-practice-entry" id="study-quiz-open">
+      <span>Подготовка к тесту</span><span aria-hidden="true">›</span>
+    </button>
+    <div class="card compact row between" id="retakes-row" role="button" hidden>
+      <div class="row" style="gap:10.5px">
+        <div class="modeicon">📅</div>
+        <div class="strong">Пересдачи и экзамены</div>
+      </div>
+      <span class="row-trail"><span class="tertiary" id="retakes-count"></span><span class="tertiary">›</span></span>
+    </div>
+    <div class="card compact row between" id="teachers-row" role="button" hidden>
+      <div class="row" style="gap:10.5px">
+        <div class="modeicon">🧑‍🏫</div>
+        <div class="strong">Преподаватели</div>
+      </div>
+      <span class="row-trail"><span class="tertiary">›</span></span>
+    </div>
+    <div class="card compact row between" id="certs-row" role="button" hidden>
+      <div class="row" style="gap:10.5px">
+        <div class="modeicon">📄</div>
+        <div class="strong">Справки</div>
+      </div>
+      <span class="row-trail"><span class="tertiary">›</span></span>
+    </div>
+    <div class="card compact row between" id="myatt-row" role="button" hidden>
+      <div class="row" style="gap:10.5px">
+        <div class="modeicon">📊</div>
+        <div class="strong">Моя посещаемость</div>
+      </div>
+      <span class="row-trail"><span class="tertiary">›</span></span>
+    </div>
+    <div class="card compact row between" id="gradesauth-row" role="button" data-eios-only>
+      <div class="row" style="gap:10.5px">
+        <div class="modeicon">🔑</div>
+        <div class="strong">ЭИОС</div>
+      </div>
+      <span class="row-trail"><span class="tertiary" id="gradesauth-note"></span><span class="tertiary">›</span></span>
+    </div>
+  </div>
+</section>
+
+<!-- Профиль -->
+<section id="screen-profile" class="screen">
+  <h1 class="title">Профиль</h1>
+  <div class="card shadow row profile-summary">
+    <div id="avatar" data-tr="p">С</div>
+    <div class="grow">
+      <div class="profile-name-row"><span style="font-size:18.5px;font-weight:700" id="profile-name" data-tr="p">Студент</span><span class="verify-badge" id="profile-badge" hidden></span><span class="verify-badge teacher" id="teacher-badge" hidden></span></div>
+      <div class="muted" id="profile-group">Группа не выбрана</div>
+      <div class="tertiary" id="profile-username"></div>
+    </div>
+  </div>
+  <div class="profile-search">
+    <input type="search" id="profile-settings-search" placeholder="Поиск по настройкам" aria-label="Поиск по настройкам профиля">
+    <div class="profile-search-results" id="profile-settings-results" aria-live="polite" hidden></div>
+  </div>
+
+  <!-- Посещаемость: роль, ФИО и подтверждение. Видно, когда включено в настройках. -->
+  <div id="attendance-block" hidden></div>
+
+  <!-- Преподаватель СибГУТИ: вход в ЭИОС почтой @sibsutis.ru, красная галочка и приглашения старосты -->
+  <div id="teacher-block" hidden></div>
+  <div id="starosta-apply" hidden></div>
+
+  <h2 class="section">Учебное заведение</h2>
+  <div class="card compact row between" id="institution-row">
+    <div class="grow">
+      <div class="strong" id="institution-name">—</div>
+      <div class="muted" id="institution-note">Определяет источник расписания</div>
+    </div>
+    <span class="tertiary">Изменить</span>
+  </div>
+
+  <h2 class="section">Учебная группа</h2>
+  <div class="card compact">
+    <label class="field" for="group-search">Поиск по номеру группы</label>
+    <input id="group-search" placeholder="Например, ИП-514" autocomplete="off">
+    <div id="group-results" style="margin-top:10.5px"></div>
+  </div>
+
+  <!-- Аккаунты: Telegram, ВКонтакте и ЭИОС — одним блоком, без повторов. -->
+  <h2 class="section">Аккаунты</h2>
+  <div class="card accounts" id="auth-block"></div>
+
+  <h2 class="section">Настройки</h2>
+  <div class="card compact row between switchrow" id="digest-row" role="switch" aria-checked="false">
+    <div class="row" style="gap:10.5px">
+      <div class="modeicon">📬</div>
+      <div>
+        <div class="strong">Расписание в чат</div>
+        <div class="muted" id="digest-note">Каждое утро, когда есть пары, бот пришлёт время, предмет и аудиторию</div>
+      </div>
+    </div>
+    <span class="switch" id="digest-switch"><i></i></span>
+  </div>
+
+  <!-- Кнопки расписания под строкой сообщения в чате с ботом (только Telegram) -->
+  <div class="card compact row between switchrow" id="botkeys-row" role="switch" aria-checked="false" style="margin-top:9px" hidden>
+    <div class="row" style="gap:10.5px">
+      <div class="modeicon">⌨️</div>
+      <div>
+        <div class="strong">Кнопки расписания в боте</div>
+        <div class="muted" id="botkeys-note">Получить приглашение открыть расписание в чате</div>
+      </div>
+    </div>
+    <span class="switch" id="botkeys-switch"><i></i></span>
+  </div>
+
+  <!-- Уведомления об изменениях расписания: Telegram — выключено по умолчанию, ВКонтакте — включено -->
+  <div class="card compact row between switchrow" id="changes-row" role="switch" aria-checked="false" style="margin-top:9px" hidden>
+    <div class="row" style="gap:10.5px">
+      <div class="modeicon">🔔</div>
+      <div>
+        <div class="strong">Уведомления об изменениях</div>
+        <div class="muted" id="changes-note">Пришлю, если в расписании моей группы что-то поменялось</div>
+      </div>
+    </div>
+    <span class="switch" id="changes-switch"><i></i></span>
+  </div>
+
+  <div class="card compact row between switchrow" id="attendance-row" role="switch" aria-checked="false" style="margin-top:9px" hidden>
+    <div class="row" style="gap:10.5px">
+      <div class="modeicon">🧑‍🎓</div>
+      <div>
+        <div class="strong">Посещаемость</div>
+        <div class="muted">Роль студента или старосты и отметки на парах</div>
+      </div>
+    </div>
+    <span class="switch" id="attendance-switch"><i></i></span>
+  </div>
+
+  <!-- Бот в групповом чате Telegram: расписание группы, изменения и реклама прямо в чат -->
+  <div class="card compact row between" id="chats-row" style="margin-top:9px" role="button" hidden>
+    <div class="row" style="gap:10.5px">
+      <div class="modeicon">👥</div>
+      <div>
+        <div class="strong">Бот в групповом чате</div>
+        <div class="muted" id="chats-note">Присылает расписание группы в ваш чат Telegram</div>
+      </div>
+    </div>
+    <span class="tertiary">›</span>
+  </div>
+
+  <div class="card compact row between switchrow" id="teachermode-row" role="switch" aria-checked="false" style="margin-top:9px" hidden>
+    <div class="row" style="gap:10.5px">
+      <div class="modeicon">🎓</div>
+      <div>
+        <div class="strong">Я преподаватель</div>
+        <div class="muted">Показать вход для преподавателей: ЭИОС и приглашения от старост</div>
+      </div>
+    </div>
+    <span class="switch" id="teachermode-switch"><i></i></span>
+  </div>
+
+  <div class="card compact row between switchrow" id="certnotify-row" role="switch" aria-checked="true" style="margin-top:9px">
+    <div class="row" style="gap:10.5px">
+      <div class="modeicon">📄</div>
+      <div>
+        <div class="strong">Уведомлять, когда справка готова</div>
+        <div class="muted">Бот напишет в Telegram и ВК, когда справку из ЭИОС можно забирать</div>
+      </div>
+    </div>
+    <span class="switch" id="certnotify-switch"><i></i></span>
+  </div>
+
+  <div class="card compact row between switchrow" id="gradenotify-row" role="switch" aria-checked="true" style="margin-top:9px">
+    <div class="row" style="gap:10.5px">
+      <div class="modeicon">📘</div>
+      <div>
+        <div class="strong">Уведомлять о новых оценках</div>
+        <div class="muted">Бот напишет в Telegram и ВК, когда в ЭИОС появится новая оценка</div>
+      </div>
+    </div>
+    <span class="switch" id="gradenotify-switch"><i></i></span>
+  </div>
+
+  <!-- Пуш «📘 Новая оценка» в приложение — отдельный канал рядом с сообщением бота, у него свой выключатель -->
+  <div class="card compact row between switchrow" id="gradepush-row" role="switch" aria-checked="true" style="margin-top:9px">
+    <div class="row" style="gap:10.5px">
+      <div class="modeicon">🔔</div>
+      <div>
+        <div class="strong">Пуш в приложении о новой оценке</div>
+        <div class="muted">Приложение сообщит, когда в ЭИОС появится новая оценка</div>
+      </div>
+    </div>
+    <span class="switch" id="gradepush-switch"><i></i></span>
+  </div>
+
+  <div class="card compact row between switchrow" id="windows-row" style="margin-top:9px">
+    <div class="row" style="gap:10.5px">
+      <div class="modeicon" id="windows-icon">☕️</div>
+      <div>
+        <div class="strong">Окна между парами</div>
+        <div class="muted">Показывать свободные промежутки в расписании</div>
+      </div>
+    </div>
+    <span class="switch" id="windows-switch"><i></i></span>
+  </div>
+
+  <div class="card compact row between switchrow" id="countdown-row" style="margin-top:9px">
+    <div class="row" style="gap:10.5px">
+      <div class="modeicon">⏳</div>
+      <div>
+        <div class="strong">Сколько осталось до конца пары</div>
+        <div class="muted">Показывать минуты рядом с «Идёт сейчас»</div>
+      </div>
+    </div>
+    <span class="switch" id="countdown-switch"><i></i></span>
+  </div>
+
+  <div class="card compact row between switchrow" id="notes-row" role="switch" aria-checked="false" style="margin-top:9px">
+    <div class="row" style="gap:10.5px">
+      <div class="modeicon">📝</div>
+      <div>
+        <div class="strong">Заметки к парам</div>
+        <div class="muted">Кнопка «Заметка» у каждой пары в расписании. Заметки видите только вы</div>
+      </div>
+    </div>
+    <span class="switch" id="notes-switch"><i></i></span>
+  </div>
+
+  <div class="card compact row between switchrow" id="groupnotes-row" role="switch" aria-checked="false" style="margin-top:9px">
+    <div class="row" style="gap:10.5px">
+      <div class="modeicon">📌</div>
+      <div>
+        <div class="strong">Заметки старосты</div>
+        <div class="muted" id="groupnotes-note">Объявления старосты у пар: контрольная, перенос, что принести. Видят подтверждённые студенты группы</div>
+      </div>
+    </div>
+    <span class="switch" id="groupnotes-switch"><i></i></span>
+  </div>
+
+  <div class="card compact" id="theme-row" style="margin-top:9px">
+    <div class="row" style="gap:10.5px">
+      <div class="modeicon">🌗</div>
+      <div>
+        <div class="strong">Тема</div>
+        <div class="muted" id="theme-note">Системная — как в мессенджере</div>
+      </div>
+    </div>
+    <div class="mode-seg" role="radiogroup" aria-label="Тема оформления">
+      <button type="button" id="theme-system" data-theme-choice="system" role="radio">Системная</button>
+      <button type="button" id="theme-light" data-theme-choice="light" role="radio">Светлая</button>
+      <button type="button" id="theme-dark" data-theme-choice="dark" role="radio">Тёмная</button>
+    </div>
+  </div>
+
+  <div class="card compact" id="holiday-row" style="margin-top:9px">
+    <div class="row between switchrow" id="holiday-toggle" role="switch" aria-checked="false">
+      <div class="row" style="gap:10.5px">
+        <div class="modeicon">🎉</div>
+        <div>
+          <div class="strong">Праздничное оформление</div>
+          <div class="muted" id="holiday-note">Выключено</div>
+        </div>
+      </div>
+      <span class="switch" id="holiday-switch"><i></i></span>
+    </div>
+    <div id="holiday-options" hidden>
+      <div class="mode-seg two" role="radiogroup" aria-label="Когда включать">
+        <button type="button" id="holiday-auto" role="radio">Автоматически</button>
+        <button type="button" id="holiday-manual" role="radio">Вручную</button>
+      </div>
+      <div class="holiday-picks" id="holiday-picks" hidden></div>
+    </div>
+  </div>
+
+  <div class="card compact row between" id="lang-row" style="margin-top:9px">
+    <div class="row" style="gap:10.5px">
+      <div class="modeicon">🌐</div>
+      <div>
+        <div class="strong">Язык</div>
+        <div class="muted">Сам выбирается по языку аккаунта</div>
+      </div>
+    </div>
+    <select id="lang-select" class="lang-select" aria-label="Язык интерфейса">
+      <option value="auto">Как в аккаунте</option>
+      <option value="ru" data-no-i18n>Русский</option>
+      <option value="en">English</option>
+      <option value="kk" data-no-i18n>Қазақша</option>
+      <option value="be" data-no-i18n>Беларуская</option>
+      <option value="hi">हिन्दी</option>
+      <option value="zh">中文</option>
+    </select>
+  </div>
+
+  <div class="card compact row between switchrow" id="ads-row" role="switch" aria-checked="true" style="margin-top:9px">
+    <div class="row" style="gap:10.5px">
+      <div class="modeicon">📣</div>
+      <div>
+        <div class="strong">Показывать рекламу</div>
+        <div class="muted">Благодаря рекламе Timora остаётся бесплатной и развивается</div>
+      </div>
+    </div>
+    <span class="switch on" id="ads-switch"><i></i></span>
+  </div>
+
+  <button type="button" class="card compact row between" id="connections-row" style="margin-top:9px; width:100%; text-align:left">
+    <div class="row" style="gap:10.5px">
+      <div class="modeicon">🔐</div>
+      <div>
+        <div class="strong">Подключённые приложения</div>
+        <div class="muted">Кому вы дали доступ через «Войти через Timora»</div>
+      </div>
+    </div>
+    <span class="muted">›</span>
+  </button>
+</section>
+
+
+<!-- Карта студента -->
+<section id="screen-map" class="screen">
+  <div class="row between" style="margin-top:7.5px">
+    <button class="secondary small" id="map-back" style="width:auto">‹ Профиль</button>
+    <div class="strong">Карта студента</div>
+    <button class="secondary small" id="map-locate" style="width:auto">Я тут</button>
+  </div>
+
+  <div class="mapwrap">
+    <canvas id="map-canvas"></canvas>
+    <div class="mapzoom">
+      <button id="map-in">+</button>
+      <button id="map-out">−</button>
+    </div>
+    <div class="mapattr">© OpenStreetMap</div>
+  </div>
+
+  <div class="card compact" style="margin-top:10.5px">
+    <div class="row" style="gap:7.5px">
+      <div class="grow">
+        <label class="field" for="route-from">Откуда</label>
+        <select id="route-from"></select>
+      </div>
+      <div class="grow">
+        <label class="field" for="route-to">Куда</label>
+        <select id="route-to"></select>
+      </div>
+    </div>
+    <div class="chips" style="margin-top:10.5px">
+      <button data-mode="foot" class="mode active">Пешком</button>
+      <button data-mode="transit" class="mode">Транспорт</button>
+      <button data-mode="car" class="mode">На машине</button>
+    </div>
+    <button id="route-build" style="margin-top:10.5px">Построить маршрут</button>
+    <div id="route-result"></div>
+  </div>
+
+  <h2 class="section">Места</h2>
+  <input id="place-search" placeholder="Найти корпус, общежитие или службу" autocomplete="off">
+  <div id="place-list" style="margin-top:10.5px"></div>
+</section>
+
+<!-- Расписание преподавателей (пока у СибГУТИ) -->
+<section id="screen-teachers" class="screen static-screen">
+  <div class="chats-top">
+    <button type="button" class="chats-back" id="teachers-back">‹ Учёба</button>
+  </div>
+  <h1 class="title" id="teachers-heading" data-tr="p">Преподаватели</h1>
+
+  <div id="teachers-list-view">
+    <p class="subtitle">Найдите преподавателя и посмотрите, где и у каких групп у него пары.</p>
+    <input id="teacher-search" type="search" placeholder="Фамилия преподавателя" autocomplete="off" style="margin-top:14px">
+    <div id="teacher-results" style="margin-top:10.5px"></div>
+  </div>
+
+  <div id="teacher-week-view" hidden>
+    <p class="subtitle" id="teacher-subjects" data-tr="s"></p>
+    <div class="weeknav" style="margin-top:12.5px">
+      <button type="button" id="tw-prev">‹ Прошлая</button>
+      <button type="button" id="tw-today">Эта неделя</button>
+      <button type="button" id="tw-next">Следующая ›</button>
+    </div>
+    <div class="strong" id="tw-title" style="margin-top:12.5px"></div>
+    <div id="teacher-week" style="margin-top:9px"></div>
+  </div>
+</section>
+
+<!-- Оценки: период (семестр, год) и предметы с оценками — открывается по карточке среднего балла -->
+<section id="screen-grades" class="screen static-screen">
+  <div class="chats-top">
+    <button type="button" class="chats-back" id="grades-back">‹ Учёба</button>
+  </div>
+  <h1 class="title">Оценки</h1>
+  <p class="subtitle" id="grades-subtitle"></p>
+  <div class="chips scroll" id="study-period-filter" hidden></div>
+  <div id="study-subjects"></div>
+</section>
+
+<!-- Пересдачи и экзамены: общая таблица СибГУТИ (retakes.js) — открывается из «Полезного» -->
+<section id="screen-retakes" class="screen static-screen">
+  <div class="chats-top">
+    <button type="button" class="chats-back" id="retakes-back">‹ Учёба</button>
+  </div>
+  <h1 class="title">Пересдачи и экзамены</h1>
+  <section id="session-exams-block" hidden></section>
+  <div id="retakes-block" hidden></div>
+</section>
+
+<!-- ЭИОС: вход для оценок — открывается из «Полезного» -->
+<section id="screen-gradesauth" class="screen static-screen">
+  <div class="chats-top">
+    <button type="button" class="chats-back" id="gradesauth-back">‹ Учёба</button>
+  </div>
+  <h1 class="title">ЭИОС</h1>
+  <p class="subtitle">Оценки и справки из личного кабинета вуза</p>
+  <div id="eios-block"></div>
+</section>
+
+<!-- Моя посещаемость: проценты и отметки по предметам -->
+<section id="screen-myatt" class="screen static-screen">
+  <div class="chats-top">
+    <button type="button" class="chats-back" id="myatt-back">‹ Учёба</button>
+  </div>
+  <h1 class="title">Моя посещаемость</h1>
+  <p class="subtitle" id="myatt-subtitle"></p>
+  <div id="myatt-list"></div>
+</section>
+
+<!-- Справки из ЭИОС: заказ и история заявок (sibsutis.ru/students/certificate). -->
+<section id="screen-certs" class="screen static-screen">
+  <div class="chats-top">
+    <button type="button" class="chats-back" id="certs-back">‹ Учёба</button>
+  </div>
+  <h1 class="title">Справки</h1>
+  <p class="subtitle">Заявка уйдёт в ЭИОС от вашего имени — как на сайте вуза, только быстрее.</p>
+  <div id="certs-order"></div>
+  <h2 class="section">Мои справки</h2>
+  <div id="certs-history"></div>
+  <div class="cert-done" id="cert-done" hidden>
+    <div class="cert-done-card">
+      <svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="42"/><path d="M26 44l12 12 22-25"/></svg>
+      <div class="strong">Заявка отправлена в ЭИОС</div>
+    </div>
+  </div>
+</section>
+
+<!-- Кабинет старосты: журнал, список группы, заявки и настройки. -->
+<section id="screen-starosta" class="screen static-screen">
+  <div class="chats-top">
+    <button type="button" class="chats-back" id="starosta-back">‹ Профиль</button>
+  </div>
+  <h1 class="title" id="starosta-title">Кабинет старосты</h1>
+  <p class="subtitle" id="starosta-subtitle"></p>
+  <button type="button" class="card compact row between textbooks-entry" id="cabinet-textbooks">
+    <span>Учебники группы</span><span aria-hidden="true">›</span>
+  </button>
+  <div class="cab-tabs" id="cab-tabs" role="tablist">
+    <button type="button" data-cab="journal" class="on" role="tab">Журнал</button>
+    <button type="button" data-cab="roster" role="tab">Список</button>
+    <button type="button" data-cab="requests" role="tab">Заявки<span class="cab-count" id="cab-requests-count"></span></button>
+    <button type="button" data-cab="teachers" role="tab">Преподаватели</button>
+    <button type="button" data-cab="settings" role="tab">Настройки</button>
+  </div>
+  <div id="cab-journal" class="cab-pane"></div>
+  <div id="cab-roster" class="cab-pane" hidden></div>
+  <input type="file" id="cab-file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" hidden>
+  <div id="cab-requests" class="cab-pane" hidden>
+    <div id="starosta-invite"></div>
+    <h2 class="section">Заявки</h2>
+    <div id="starosta-requests"></div>
+    <h2 class="section">Подтверждённые</h2>
+    <div class="muted att-hint" id="cab-deputy-hint" hidden>Заместители помогают вести журнал и подтверждать заявки. Их может быть двое.</div>
+    <div id="starosta-members"></div>
+  </div>
+  <div id="cab-teachers" class="cab-pane" hidden></div>
+  <div id="cab-settings" class="cab-pane" hidden></div>
+</section>
+
+<!-- Бот в групповых чатах: обычный неподвижный экран (не выезжающая панель) -->
+<section id="screen-chats" class="screen static-screen">
+  <div class="chats-top">
+    <button type="button" class="chats-back" id="chats-back">‹ Профиль</button>
+  </div>
+  <h1 class="title" id="chats-heading">Бот в чате</h1>
+
+  <div id="chats-list-view">
+    <p class="subtitle">Бот Timora присылает в групповой чат Telegram расписание вашей группы и сообщает, когда пары меняются.</p>
+    <div id="chats-list" style="margin-top:16.5px"></div>
+    <button type="button" id="chats-add" style="margin-top:10.5px">Добавить бота в чат</button>
+  </div>
+
+  <div id="chats-form-view" class="chats-form" hidden>
+    <div class="field-group">
+      <label class="field" for="chat-inst">Вуз</label>
+      <select id="chat-inst"></select>
+    </div>
+
+    <div class="field-group">
+      <label class="field" for="chat-group">Группа</label>
+      <input id="chat-group" list="chat-group-list" placeholder="Например, ИП-514" autocomplete="off" autocapitalize="characters">
+      <datalist id="chat-group-list"></datalist>
+    </div>
+
+    <div class="card compact row between switchrow on" id="chat-daily-row">
+      <div class="grow"><div class="strong">Присылать расписание</div><div class="muted">Каждый день в выбранное время</div></div>
+      <span class="switch on"><i></i></span>
+    </div>
+    <div class="field-group" id="chat-time-wrap">
+      <label class="field" for="chat-time">Время (по Новосибирску)</label>
+      <input id="chat-time" type="time" value="07:00">
+      <div class="tertiary chats-note">С 16:00 и позже бот присылает пары на завтра</div>
+    </div>
+    <div class="card compact row between switchrow on" id="chat-changes-row">
+      <div class="grow"><div class="strong">Изменения в расписании</div><div class="muted">Сообщать, когда пары переносят или отменяют</div></div>
+      <span class="switch on"><i></i></span>
+    </div>
+    <div class="card compact row between switchrow on" id="chat-ads-row">
+      <div class="grow"><div class="strong">Реклама</div><div class="muted">Раз в день. Благодаря рекламе Timora остаётся бесплатной</div></div>
+      <span class="switch on"><i></i></span>
+    </div>
+
+    <button type="button" id="chat-save">Выбрать чат и добавить бота</button>
+    <button type="button" class="danger" id="chat-remove" hidden>Убрать бота из чата</button>
+    <p class="tertiary chats-note" id="chat-hint">Telegram откроет список ваших чатов — выберите нужный. Бот сам пришлёт в чат сообщение с настройками.</p>
+  </div>
+</section>
+
+<nav class="tabbar" aria-label="Разделы Timora">
+  <button data-tab="home" class="active"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg></span>Главная</button>
+  <button data-tab="schedule"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></span>Расписание</button>
+  <button data-tab="study"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v18H6.5A2.5 2.5 0 0 1 4 18.5z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v18h5.5a2.5 2.5 0 0 0 2.5-2.5z"/></svg></span>Учёба</button>
+  <button data-tab="profile"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4s6.1 1.8 7.5 5.4"/></svg></span>Профиль</button>
+</nav>
+
+<div class="toast" id="toast"></div>
+<!-- Ввод кода, который староста показывает в аудитории -->
+<div class="sheet-backdrop hidden" id="att-code-sheet">
+  <div class="sheet ads-sheet" role="dialog" aria-modal="true" aria-labelledby="att-code-heading">
+    <div class="sheet-grabber"></div>
+    <div class="ads-sheet-icon">🔢</div>
+    <div class="ads-sheet-title" id="att-code-heading">Код с экрана старосты</div>
+    <p class="muted ads-sheet-text" id="att-code-note">Четыре цифры. Код меняется каждые 30 секунд.</p>
+    <input id="att-code-input" class="att-code-input" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code" placeholder="••••">
+    <button type="button" id="att-code-ok" style="margin-top:12.5px">Отметиться</button>
+    <button type="button" class="secondary" id="att-code-cancel" style="margin-top:9px">Отмена</button>
+  </div>
+</div>
+
+<!-- «Войти через Timora»: стороннее приложение просит доступ к аккаунту -->
+<div class="sheet-backdrop hidden" id="connect-sheet">
+  <div class="sheet ads-sheet" role="dialog" aria-modal="true" aria-labelledby="connect-heading">
+    <div class="sheet-grabber"></div>
+    <div class="ads-sheet-icon">🔐</div>
+    <div class="ads-sheet-title" id="connect-heading">Войти через Timora</div>
+    <ul class="muted ads-sheet-text" id="connect-scopes"></ul>
+    <p class="muted ads-sheet-text" id="connect-note"></p>
+    <button type="button" id="connect-allow" style="margin-top:12.5px">Разрешить</button>
+    <button type="button" class="secondary" id="connect-deny" style="margin-top:9px">Отклонить</button>
+  </div>
+</div>
+
+<!-- Профиль → «Подключённые приложения» -->
+<div class="sheet-backdrop hidden" id="connections-sheet">
+  <div class="sheet ads-sheet" role="dialog" aria-modal="true" aria-labelledby="connections-heading">
+    <div class="sheet-grabber"></div>
+    <div class="ads-sheet-title" id="connections-heading">Подключённые приложения</div>
+    <div id="connections-list" class="list"></div>
+    <button type="button" class="secondary" id="connections-close" style="margin-top:12.5px">Закрыть</button>
+  </div>
+</div>
+
+<!-- Личная заметка к паре -->
+<div class="sheet-backdrop hidden" id="note-sheet">
+  <div class="sheet note-sheet" role="dialog" aria-modal="true" aria-labelledby="note-heading">
+    <div class="sheet-grabber"></div>
+    <div class="ads-sheet-title" id="note-heading">Заметка к паре</div>
+    <div class="muted note-subtitle" id="note-subtitle"></div>
+    <textarea id="note-text" class="note-text" rows="4" maxlength="500" placeholder="Например: принести отчёт по лабе №3"></textarea>
+    <div class="tertiary note-count" id="note-count">0 / 500</div>
+    <div class="overline note-when">Показать у пары</div>
+    <div class="note-targets" id="note-targets" role="radiogroup"></div>
+    <div class="card compact row between switchrow note-share" id="note-share" role="switch" aria-checked="false" hidden>
+      <div class="grow">
+        <div class="strong">Для всей группы</div>
+        <div class="muted">Увидят одногруппники с включёнными «Заметками старосты»</div>
+      </div>
+      <span class="switch" id="note-share-switch"><i></i></span>
+    </div>
+    <div class="tertiary note-private" id="note-private">🔒 Заметки видите только вы — ни староста, ни одногруппники их не видят.</div>
+    <button type="button" id="note-save">Сохранить</button>
+    <div class="note-actions">
+      <button type="button" class="secondary" id="note-delete" hidden>Удалить</button>
+      <button type="button" class="secondary" id="note-cancel">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<!-- Карта аудитории (floorplan.js): план этажа СибГУТИ, подгруппы, этажи -->
+<div class="sheet-backdrop hidden" id="plan-sheet">
+  <div class="sheet plan-sheet" role="dialog" aria-modal="true" aria-labelledby="plan-title">
+    <div class="sheet-grabber"></div>
+    <div class="row between">
+      <div class="grow">
+        <div class="ads-sheet-title" id="plan-title">Карта</div>
+        <div class="muted plan-subtitle" id="plan-subtitle"></div>
+      </div>
+      <button type="button" class="secondary plan-x" id="plan-close" aria-label="Закрыть">✕</button>
+    </div>
+    <div class="plan-switch" id="plan-switch" hidden></div>
+    <div class="plan-floors" id="plan-floors"></div>
+    <div class="plan-card">
+      <div class="plan-body" id="plan-body"></div>
+      <div class="plan-zoom">
+        <button type="button" id="plan-focus" aria-label="К аудитории">◎</button>
+        <button type="button" id="plan-zoom-in" aria-label="Приблизить">＋</button>
+        <button type="button" id="plan-zoom-out" aria-label="Отдалить">－</button>
+      </div>
+    </div>
+    <div class="plan-footer" id="plan-footer"></div>
+  </div>
+</div>
+
+<!-- Google-таблица: добавление и правка -->
+<div class="sheet-backdrop hidden" id="sheets-form">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheets-form-heading">
+    <div class="sheet-grabber"></div>
+    <div class="ads-sheet-title" id="sheets-form-heading">Добавить таблицу</div>
+    <div id="sheets-url-row">
+      <div class="overline sheets-label">Ссылка на Google Таблицу</div>
+      <input id="sheets-url" type="url" inputmode="url" autocomplete="off" maxlength="500"
+             placeholder="https://docs.google.com/spreadsheets/d/…">
+      <div class="tertiary sheets-hint">Откройте нужный лист и скопируйте адрес. Доступ — «Всем, у кого есть ссылка» (просмотр) или «Опубликовать в интернете».</div>
+    </div>
+    <div id="sheets-title-row">
+      <div class="overline sheets-label">Предмет или подпись</div>
+      <input id="sheets-title" maxlength="80" placeholder="Например: Физика — лабораторные">
+    </div>
+    <div id="sheets-match-row">
+      <div class="overline sheets-label" id="sheets-match-label">ФИО в таблице (необязательно)</div>
+      <input id="sheets-match" maxlength="80" placeholder="Если записано не как в профиле: «Иванов И.»">
+    </div>
+    <div class="tertiary sheets-hint" id="sheets-privacy-hint">🔒 Ссылку видите только вы. Таблицу Timora не сохраняет — только показывает.</div>
+    <button type="button" id="sheets-save" style="margin-top:12px">Сохранить</button>
+    <div class="note-actions">
+      <button type="button" class="secondary" id="sheets-delete" hidden>Убрать</button>
+      <button type="button" class="secondary" id="sheets-delete-all" hidden>Убрать у всей группы</button>
+      <button type="button" class="secondary" id="sheets-cancel">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<!-- Google-таблица: просмотр -->
+<div class="sheet-backdrop hidden" id="sheets-view">
+  <div class="sheet sheets-view-sheet" role="dialog" aria-modal="true" aria-labelledby="sheets-view-title">
+    <div class="sheet-grabber"></div>
+    <div class="row between">
+      <div class="ads-sheet-title grow" id="sheets-view-title">Таблица</div>
+      <div class="row sheets-tools">
+        <button type="button" class="secondary" id="sheets-refresh" aria-label="Обновить">↻</button>
+        <button type="button" class="secondary" id="sheets-edit" aria-label="Настроить">⋯</button>
+        <button type="button" class="secondary" id="sheets-close" aria-label="Закрыть">✕</button>
+      </div>
+    </div>
+    <div class="muted sheets-note" id="sheets-view-note"></div>
+    <div class="chips scroll sheets-tabs" id="sheets-tabs" hidden></div>
+    <div class="mode-seg two" id="sheets-mode" role="radiogroup" hidden>
+      <button type="button" id="sheets-mode-table" role="radio">Вся таблица</button>
+      <button type="button" id="sheets-mode-mine" role="radio">Моя строка</button>
+    </div>
+    <div id="sheets-body"></div>
+  </div>
+</div>
+
+<!-- Пары, добавленные старостой: список и форма -->
+<div class="sheet-backdrop hidden" id="lessons-sheet">
+  <div class="sheet lessons-sheet" role="dialog" aria-modal="true" aria-labelledby="lessons-heading">
+    <div class="sheet-grabber"></div>
+    <div class="ads-sheet-title" id="lessons-heading">Пары, добавленные старостой</div>
+    <div class="muted note-subtitle" id="lessons-subtitle"></div>
+    <div id="lessons-body"></div>
+  </div>
+</div>
+
+<!-- Места отметки по геолокации: староста ставит до трёх точек на карте -->
+<div class="sheet-backdrop hidden" id="points-sheet">
+  <div class="sheet points-sheet" role="dialog" aria-modal="true" aria-labelledby="points-heading">
+    <div class="sheet-grabber"></div>
+    <div class="ads-sheet-title" id="points-heading">Где можно отметиться</div>
+    <div class="muted points-hint">Нажмите на карту — появится точка (до трёх). Нажмите на точку ещё раз, чтобы убрать. Кружок — радиус отметки.</div>
+    <div class="points-map">
+      <canvas id="points-canvas" aria-label="Карта: нажмите, чтобы поставить точку"></canvas>
+      <button type="button" class="points-here" id="points-here">📍 Где я сейчас</button>
+    </div>
+    <div id="points-list"></div>
+    <button type="button" id="points-save">Сохранить</button>
+    <div class="note-actions">
+      <button type="button" class="secondary" id="points-clear">У корпусов вуза</button>
+      <button type="button" class="secondary" id="points-cancel">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<!-- Согласие перед включением посещаемости -->
+<div class="sheet-backdrop hidden" id="attendance-sheet">
+  <div class="sheet ads-sheet" role="dialog" aria-modal="true" aria-labelledby="attendance-heading">
+    <div class="sheet-grabber"></div>
+    <div class="ads-sheet-icon">🧑‍🎓</div>
+    <div class="ads-sheet-title" id="attendance-heading">Включить посещаемость?</div>
+    <p class="muted ads-sheet-text">Timora сохранит ваши ФИО и группу. Их увидит староста вашей группы — чтобы подтвердить, что вы учитесь вместе, и вести журнал. Геолокация, если староста её включит, нужна только в момент отметки: сохраняется лишь расстояние до корпуса, сами координаты — нет. Выключить можно в любой момент, а данные удаляются вместе с аккаунтом.</p>
+    <button type="button" id="attendance-agree">Согласен, включить</button>
+    <button type="button" class="secondary" id="attendance-cancel" style="margin-top:9px">Не сейчас</button>
+  </div>
+</div>
+
+<!-- Подтверждение отключения рекламы -->
+<div class="sheet-backdrop hidden" id="ads-sheet">
+  <div class="sheet ads-sheet" role="dialog" aria-modal="true" aria-labelledby="ads-heading">
+    <div class="sheet-grabber"></div>
+    <div class="ads-sheet-icon">📣</div>
+    <div class="ads-sheet-title" id="ads-heading">Отключить рекламу?</div>
+    <p class="muted ads-sheet-text">Благодаря рекламе Timora работает бесплатно: она оплачивает серверы и обновление расписания — и помогает сервису развиваться. Мы показываем её аккуратно, без всплывающих окон.</p>
+    <button type="button" id="ads-keep">Оставить рекламу</button>
+    <button type="button" class="secondary" id="ads-disable" style="margin-top:9px">Всё равно отключить</button>
+  </div>
+</div>
+
+</body>
+</html>

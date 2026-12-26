@@ -1,0 +1,5 @@
+"NSFaceIDUsageDescription" = "如果你开启了应用锁，Face ID 会保护 Timora 中的成绩、记录和笔记。";
+"NSCalendarsUsageDescription" = "用于将课表中的课程连同提醒添加到你的日历。";
+"NSCalendarsWriteOnlyAccessUsageDescription" = "用于将课表中的课程连同提醒添加到你的日历。";
+"NSLocationWhenInUseUsageDescription" = "用于在大学教学楼附近显示你的位置并确认课堂签到。只保存与教学楼的距离，不保存坐标。";
+"Checkin" = "课堂签到需要精确位置：大致位置可能有几公里的误差。";

@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>APPLE_SIGN_IN_ENABLED</key>
+	<string>$(APPLE_SIGN_IN_ENABLED)</string>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>ru.timora.ios.widget-refresh</string>
+	</array>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Timora</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>ru</string>
+		<string>en</string>
+		<string>kk</string>
+		<string>be</string>
+		<string>hi</string>
+		<string>zh-Hans</string>
+	</array>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>ru.sibutki.ios.vkid</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>vk$(VK_APP_ID)</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>ru.sibutki.ios.timora</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>timora</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Чтобы добавить пары из расписания в ваш Календарь с напоминаниями.</string>
+	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+	<string>Чтобы добавить пары из расписания в ваш Календарь с напоминаниями.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Чтобы обновлять и удалять занятия, которые Timora добавила в Календарь.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Face ID защищает оценки, журнал и заметки в Timora, если вы включили блокировку приложения.</string>
+	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
+	<dict>
+		<key>Checkin</key>
+		<string>Для отметки на паре нужна точная геопозиция: приблизительная ошибается на километры.</string>
+	</dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Чтобы показать ваше положение рядом с корпусами университета и подтвердить отметку на паре. Сохраняется только расстояние до корпуса, координаты — нет.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Микрофон нужен, чтобы продиктовать вопрос для Mind. Timora получает только текст.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Apple Speech превращает речь в текст. Если распознавание на устройстве недоступно, запись может обрабатываться сервисом Apple.</string>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>VK_APP_ID</key>
+	<string>$(VK_APP_ID)</string>
+</dict>
+</plist>

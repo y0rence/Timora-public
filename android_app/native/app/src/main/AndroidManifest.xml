@@ -1,0 +1,73 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Есть ли сеть и не VPN ли это — чтобы не писать «нет сети», когда интернет есть (NetStatus). Выдаётся без запроса. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Только для отметки на паре по геолокации: сервер сверяет расстояние до корпуса и координаты не хранит. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Напоминания о парах: локальные уведомления в точное время, без сервера. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- «Пары в Календаре»: события расписания в календаре телефона, только по включённой настройке. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <!-- «Изменения в расписании»: фоновая проверка JobScheduler переживает перезагрузку телефона. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Обновление приложения из Настроек: установщик APK с сайта Timora. Само разрешение Android спрашивает у человека,
+         когда он впервые нажимает «Установить». -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <application android:name="com.timora.nativeapp.TimoraApplication" android:label="Timora" android:icon="@mipmap/ic_launcher"
+        android:theme="@style/Theme.Timora" android:allowBackup="false"
+        android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/network_security_config">
+        <activity android:name=".MainActivity" android:exported="true"
+            android:launchMode="singleTop" android:windowSoftInputMode="adjustResize"
+            android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="timora" />
+            </intent-filter>
+            <!-- Возврат из VK ID: vk<APP_ID>://vk.com/blank.html?code=… (код без verifier бесполезен) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${vkScheme}" android:host="vk.com" android:path="/blank.html" />
+            </intent-filter>
+        </activity>
+        <!-- Выгрузка журнала посещаемости уходит в «Поделиться» через временную ссылку на файл. -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
+        </provider>
+        <receiver android:name=".reminders.ReminderReceiver" android:exported="false" />
+        <!-- После перезагрузки AlarmManager пуст: возвращаем напоминания о парах и тикер виджета по кэшу (AND-2-03).
+             BOOT_COMPLETED присылает только система, поэтому приёмник закрыт для других приложений. -->
+        <receiver android:name=".reminders.BootReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
+        </receiver>
+        <service android:name=".reminders.ScheduleWatchJob" android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".widget.ScheduleWidget" android:exported="false" android:label="Timora · расписание дня">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/schedule_widget_info" />
+        </receiver>
+        <service android:name=".widget.LessonListService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
+        <receiver android:name=".widget.WidgetTickReceiver" android:exported="false" />
+        <receiver android:name=".widget.CertificatesWidget" android:exported="false" android:label="Timora · справки">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/certificates_widget_info" />
+        </receiver>
+        <receiver android:name=".widget.NextLessonWidget" android:exported="false" android:label="Timora · следующая пара">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/next_lesson_widget_info" />
+        </receiver>
+    </application>
+    <queries><intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent></queries>
+</manifest>

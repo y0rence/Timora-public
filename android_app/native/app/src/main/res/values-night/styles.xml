@@ -1,0 +1,11 @@
+<resources>
+    <!-- Ночная тема окна: без неё при запуске в тёмном режиме мигал белый фон. -->
+    <style name="Theme.Timora" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">#101012</item>
+        <item name="android:windowBackground">#141418</item>
+        <item name="android:colorAccent">#F2F2F4</item>
+    </style>
+</resources>

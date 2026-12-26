@@ -46,14 +46,7 @@ class ApiException(override val message: String, val code: Int = 0, val offline:
 
 data class RawResponse(val code: Int, val text: String)
 
-/**
- * Выбор сервера, как `TimoraEndpoints` в iOS: вшитые адреса (основной mytimora.ru и запасной) плюс
- * список, присланный сервером (`/api/status` → `endpoints`), — так новый сервер появляется без обновления.
- *  • при запуске и возвращении в приложение замеряем `/health` у всех и берём самый быстрый живой;
- *  • запрос сорвался по сети (до сервера не дошёл) — один раз повторяем на следующем живом адресе;
- *  • упавший адрес 30 секунд считается нерабочим;
- *  • выбор и список помним между запусками ([onChange] → хранилище, [restore] при старте).
- */
+/** Выбирает доступный сервер Timora и сохраняет адрес между запусками. */
 class HttpTransport(primary: String, fallback: String? = null, private val client: OkHttpClient = OkHttpClient.Builder()
     .connectTimeout(12, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
     // HTTP доступен только в отладке и локальных тестах.

@@ -9,7 +9,8 @@ final class ReviewDemoTests: XCTestCase {
     }
 
     func testOnlyTheExactDemoPairMatches() {
-        XCTAssertTrue(ReviewDemo.matches(SibsutisCredentials(login: " Demo@MyTimora.ru ", password: ReviewDemo.password)))
+        let normalized = SibsutisCredentials(login: " \(ReviewDemo.login.uppercased()) ", password: ReviewDemo.password)
+        XCTAssertTrue(ReviewDemo.matches(normalized))
         XCTAssertFalse(ReviewDemo.matches(SibsutisCredentials(login: ReviewDemo.login, password: "wrong")))
         XCTAssertFalse(ReviewDemo.matches(SibsutisCredentials(login: "student@sibsutis.ru", password: ReviewDemo.password)))
         // Флаг без демо-логина не делает чужой аккаунт демонстрационным.

@@ -1,0 +1,120 @@
+:root {
+  color-scheme: light dark;
+  --page: #f5f5ee;
+  --surface: #fffefa;
+  --ink: #17241d;
+  --muted: #4c5c51;
+  --line: #d7ded4;
+  --accent: #18583d;
+  --accent-text: #fff;
+  --hero-panel: #cde6d2;
+  --study-panel: #e0eddd;
+  --tablet-panel: #e9ebf2;
+  --android-panel: #e6e9e1;
+  --shadow: 0 16px 38px #1f332733;
+  font: 16px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #121b16;
+    --surface: #1b2720;
+    --ink: #edf4ed;
+    --muted: #b6c4b8;
+    --line: #37463b;
+    --accent: #a4e7b6;
+    --accent-text: #14251b;
+    --hero-panel: #254637;
+    --study-panel: #2c4234;
+    --tablet-panel: #2f3540;
+    --android-panel: #34392f;
+    --shadow: 0 16px 38px #0006;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); }
+a { color: inherit; text-decoration-thickness: .075em; text-underline-offset: .22em; }
+a:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+img { display: block; max-width: 100%; height: auto; }
+figure, h1, h2, p { margin: 0; }
+.wrap { width: min(1120px, calc(100% - 3rem)); margin-inline: auto; }
+.skip-link { position: absolute; z-index: 1; padding: 1rem; background: var(--surface); transform: translateY(-120%); }
+.skip-link:focus { transform: translateY(0); }
+
+.topbar, .footer { display: flex; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; padding-block: 1.25rem; }
+.topbar { border-bottom: 1px solid var(--line); }
+.brand { display: inline-flex; align-items: center; gap: .65rem; font-size: 1.25rem; font-weight: 750; text-decoration: none; }
+.brand img { border-radius: .75rem; }
+nav { display: flex; flex-wrap: wrap; gap: .4rem 1.35rem; }
+nav a { font-size: .9rem; font-weight: 650; color: var(--muted); text-decoration: none; }
+nav a:hover, .section-heading a:hover { color: var(--accent); text-decoration: underline; }
+
+.hero { min-height: 34rem; display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1fr); align-items: center; gap: 2rem; padding-block: 2.5rem; }
+.platforms { font-size: .83rem; color: var(--accent); font-weight: 740; }
+.hero h1 { margin-top: .75rem; font-size: clamp(3rem, 7.3vw, 6.3rem); line-height: .96; letter-spacing: -.075em; }
+.intro { max-width: 32ch; margin-top: 1.5rem; color: var(--muted); font-size: clamp(1.05rem, 2vw, 1.28rem); }
+.actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1.65rem; }
+.button { min-height: 44px; display: inline-flex; align-items: center; gap: .45rem; padding: .62rem 1rem; border: 1px solid var(--accent); border-radius: 999px; font-size: .86rem; font-weight: 690; text-decoration: none; }
+.button:hover { text-decoration: underline; }
+.primary { background: var(--accent); color: var(--accent-text); }
+.secondary { border-color: var(--line); background: var(--surface); }
+.hero-visual {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .92fr);
+  place-items: center;
+  gap: clamp(.55rem, 2.3vw, 1.8rem);
+  padding: clamp(1rem, 3.1vw, 2.55rem);
+  border: 1px solid var(--line);
+  border-radius: 2rem;
+  background: radial-gradient(ellipse at 22% 12%, var(--surface), transparent 62%), var(--hero-panel);
+}
+.hero-device { width: 100%; max-width: 13.75rem; margin: 0; }
+.hero-device img, .screen-image img { border: 1px solid var(--line); border-radius: clamp(.75rem, 2.2vw, 1.65rem); box-shadow: var(--shadow); }
+.schedule-device { align-self: end; transform: translateY(.85rem); }
+
+.section { padding-block: 2rem 1rem; }
+.section-heading { display: flex; flex-wrap: wrap; gap: .55rem 1rem; justify-content: space-between; align-items: baseline; margin-bottom: 1rem; }
+.section-heading h2 { font-size: clamp(1.55rem, 3.4vw, 2.5rem); letter-spacing: -.045em; }
+.section-heading > a { color: var(--accent); font-size: .88rem; font-weight: 680; }
+.screen-grid { display: grid; grid-template-columns: 1fr 1.42fr 1fr; gap: .85rem; }
+.screen-card { display: grid; grid-template-rows: 1fr auto; min-width: 0; border: 1px solid var(--line); border-radius: 1.5rem; overflow: hidden; background: var(--surface); }
+.screen-image { display: grid; place-items: center; min-width: 0; padding: clamp(.85rem, 2vw, 1.45rem); }
+.screen-image:focus-visible { outline-offset: -5px; }
+.study .screen-image { background: var(--study-panel); }
+.tablet .screen-image { background: var(--tablet-panel); }
+.android .screen-image { background: var(--android-panel); }
+.screen-image img { width: min(100%, 19rem); }
+.phone img { width: min(100%, 10rem); }
+figcaption { display: grid; gap: .15rem; padding: .85rem 1rem 1rem; }
+figcaption span { font-size: .8rem; color: var(--muted); }
+figcaption strong { font-size: .99rem; }
+
+.component-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+.component-grid a { min-height: 5.2rem; display: grid; align-content: center; gap: .2rem; padding: .85rem 1rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); text-decoration: none; }
+.component-grid a:hover { border-color: var(--accent); }
+.component-grid a:hover strong { text-decoration: underline; }
+.component-grid span { color: var(--muted); font-size: .86rem; }
+.footer { margin-top: 2rem; border-top: 1px solid var(--line); }
+
+@media (max-width: 840px) {
+  .hero { min-height: auto; grid-template-columns: minmax(0, 1fr) minmax(0, .88fr); gap: 1.2rem; }
+  .component-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 655px) {
+  .wrap { width: min(100% - 1.5rem, 1120px); }
+  .topbar, .footer { align-items: flex-start; flex-wrap: wrap; }
+  .topbar nav { gap: .35rem .85rem; }
+  .hero { grid-template-columns: minmax(0, 1fr); padding-block: 1.75rem .65rem; }
+  .hero-visual { padding: .85rem 1rem 1.4rem; border-radius: 1.35rem; }
+  .hero-device { max-width: 10rem; }
+  .screen-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tablet { order: 1; grid-column: span 2; }
+}
+
+@media (max-width: 365px) {
+  .actions { display: grid; }
+  .button { justify-content: center; }
+  .component-grid { grid-template-columns: minmax(0, 1fr); }
+}

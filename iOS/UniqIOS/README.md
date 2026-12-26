@@ -1,4 +1,10 @@
-# Timora для iPhone и iPad
+<p align="center"><a href="../../README.md"><img src="../../python_backend/miniapp/timora-install-icon.png" width="60" height="60" alt="Timora"></a></p>
+<h1 align="center">Timora для iPhone и iPad</h1>
+<p align="center">SwiftUI, расписание, учебные разделы и виджеты.</p>
+<p align="center"><a href="../../docs/showcase/images/iphone-study.png"><img src="../../docs/showcase/images/iphone-study.png" width="180" alt="Экран «Учёба» на iPhone"></a> &nbsp; <a href="../../docs/showcase/images/ipad-home.png"><img src="../../docs/showcase/images/ipad-home.png" width="294" alt="Двухколоночная главная Timora на iPad"></a></p>
+<p align="center"><a href="../../README.md">Все компоненты</a> · <a href="../../docs/SELF_HOSTING.md">Развёртывание</a> · <a href="../../docs/API.md">API</a></p>
+
+## Код и запуск
 
 Клиент на SwiftUI. [Вход и вкладки](Sources/App/RootView.swift), [состояние приложения](Sources/Core/Store/AppStore.swift), [API](Sources/Core/Networking/NativeAPI.swift), [виджеты](Widget/) и [тесты](Tests/).
 

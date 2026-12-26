@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Скриншоты Timora для iPhone, iPad и Android. Исходники и документация проекта.">
+  <title>Timora — обзор проекта</title>
+  <link rel="icon" href="../../python_backend/miniapp/timora-install-icon.png">
+  <link rel="stylesheet" href="showcase.css">
+</head>
+<body>
+  <a class="skip-link" href="#content">К содержанию</a>
+  <header class="topbar wrap">
+    <a class="brand" href="#content">
+      <img src="../../python_backend/miniapp/timora-install-icon.png" width="42" height="42" alt="">
+      <span>Timora</span>
+    </a>
+    <nav aria-label="Разделы обзора">
+      <a href="#screens">Экраны</a>
+      <a href="#components">Компоненты</a>
+      <a href="https://github.com/y0rence/Timora-public">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+
+  <main class="wrap" id="content">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="platforms">iPhone · iPad · Android · Telegram · ВК</p>
+        <h1 id="hero-title">Расписание<br>и учёба</h1>
+        <p class="intro">Ближайшие пары, оценки и экзамены. На телефоне, планшете и в мессенджере.</p>
+        <div class="actions">
+          <a class="button primary" href="#screens">Смотреть экраны <span aria-hidden="true">↓</span></a>
+          <a class="button secondary" href="https://github.com/y0rence/Timora-public/blob/main/docs/SELF_HOSTING.md">Развернуть Timora <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+      <div class="hero-visual">
+        <figure class="hero-device home-device">
+          <img src="images/iphone-home.png" width="1206" height="2622" alt="Главная Timora на iPhone с карточкой текущей пары">
+        </figure>
+        <figure class="hero-device schedule-device">
+          <img src="images/iphone-schedule.png" width="1206" height="2622" alt="Расписание iPhone с тёмной темой">
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="screens" aria-labelledby="screens-title">
+      <div class="section-heading">
+        <h2 id="screens-title">Экраны приложений</h2>
+        <a href="https://mytimora.ru">Сайт Timora <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="screen-grid">
+        <figure class="screen-card study">
+          <a class="screen-image phone" href="images/iphone-study.png" aria-label="Открыть скриншот раздела «Учёба» в полном размере">
+            <img src="images/iphone-study.png" width="1206" height="2622" loading="lazy" alt="Средний балл, учебные таблицы и дедлайны на iPhone">
+          </a>
+          <figcaption><span>iPhone</span><strong>Оценки и дедлайны</strong></figcaption>
+        </figure>
+        <figure class="screen-card tablet">
+          <a class="screen-image" href="images/ipad-home.png" aria-label="Открыть скриншот iPad в полном размере">
+            <img src="images/ipad-home.png" width="2064" height="2752" loading="lazy" alt="Расписание и ближайшие экзамены в двух колонках на iPad">
+          </a>
+          <figcaption><span>iPad</span><strong>Главная в двух колонках</strong></figcaption>
+        </figure>
+        <figure class="screen-card android">
+          <a class="screen-image phone" href="images/android-schedule.png" aria-label="Открыть скриншот Android в полном размере">
+            <img src="images/android-schedule.png" width="1080" height="2400" loading="lazy" alt="День недели, время и аудитории в расписании Android">
+          </a>
+          <figcaption><span>Android</span><strong>Расписание по дням</strong></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="components" aria-labelledby="components-title">
+      <div class="section-heading">
+        <h2 id="components-title">Код и документация</h2>
+        <a href="https://github.com/y0rence/Timora-public#readme">README <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="component-grid">
+        <a href="https://github.com/y0rence/Timora-public/tree/main/iOS/UniqIOS"><strong>iOS и iPadOS</strong><span>SwiftUI, виджеты и тесты</span></a>
+        <a href="https://github.com/y0rence/Timora-public/tree/main/android_app/native"><strong>Android</strong><span>Kotlin и Jetpack Compose</span></a>
+        <a href="https://github.com/y0rence/Timora-public/tree/main/python_backend/miniapp"><strong>Мини-приложение</strong><span>Общий клиент Telegram и ВК</span></a>
+        <a href="https://github.com/y0rence/Timora-public/blob/main/docs/bots/telegram.md"><strong>Бот Telegram</strong><span>Настройка и меню расписания</span></a>
+        <a href="https://github.com/y0rence/Timora-public/blob/main/docs/bots/vk.md"><strong>Бот ВКонтакте</strong><span>Подключение сообщества и бота</span></a>
+        <a href="https://github.com/y0rence/Timora-public/tree/main/python_backend"><strong>Бэкенд</strong><span>FastAPI и источники расписания</span></a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer wrap">
+    <strong>Timora</strong>
+    <nav aria-label="Руководства">
+      <a href="https://github.com/y0rence/Timora-public/blob/main/docs/API.md">API</a>
+      <a href="https://github.com/y0rence/Timora-public/blob/main/docs/PARSERS.md">Парсеры</a>
+      <a href="https://github.com/y0rence/Timora-public/tree/main/docs/security">Безопасность</a>
+    </nav>
+  </footer>
+</body>
+</html>

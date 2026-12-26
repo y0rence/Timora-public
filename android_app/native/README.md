@@ -1,4 +1,10 @@
-# Timora для Android
+<p align="center"><a href="../../README.md"><img src="../../python_backend/miniapp/timora-install-icon.png" width="60" height="60" alt="Timora"></a></p>
+<h1 align="center">Timora для Android</h1>
+<p align="center">Нативный клиент на Kotlin и Jetpack Compose.</p>
+<p align="center"><a href="../../docs/showcase/images/android-schedule.png"><img src="../../docs/showcase/images/android-schedule.png" width="225" alt="Расписание занятий Timora для Android"></a></p>
+<p align="center"><a href="../../README.md">Все компоненты</a> · <a href="../../docs/SELF_HOSTING.md">Развёртывание</a> · <a href="../../docs/API.md">API</a></p>
+
+## Код и запуск
 
 Клиент на Kotlin и Jetpack Compose. [Экраны](app/src/main/kotlin/com/timora/nativeapp/ui/), [сеть и данные](app/src/main/kotlin/com/timora/nativeapp/data/), [юнит-тесты](app/src/test/) и [тесты на устройстве](app/src/androidTest/).
 

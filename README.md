@@ -1,8 +1,43 @@
-# Timora
+<p align="center">
+  <img src="python_backend/miniapp/timora-install-icon.png" width="84" height="84" alt="Логотип Timora">
+</p>
+<h1 align="center">Timora</h1>
+<p align="center">Расписание вузов, оценки и учебные материалы для iPhone, iPad, Android, Telegram и ВКонтакте.</p>
+<p align="center">
+  <a href="#экраны-приложений">Экраны</a> ·
+  <a href="#код-по-компонентам">Исходники</a> ·
+  <a href="docs/SELF_HOSTING.md">Развернуть Timora</a> ·
+  <a href="https://mytimora.ru">Сайт проекта</a>
+</p>
 
-Timora объединяет расписания вузов, оценки и учебные материалы. Один сервер обслуживает приложения для iPhone, iPad и Android, мини-приложение и ботов Telegram и ВКонтакте.
+## Экраны приложений
 
-## Где читать код
+<table>
+  <tr>
+    <th align="center">Главная · iPhone</th>
+    <th align="center">Расписание · iPhone</th>
+    <th align="center">Расписание · Android</th>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/showcase/images/iphone-home.png"><img src="docs/showcase/images/iphone-home.png" width="190" alt="Главная iPhone с текущей парой и занятиями на сегодня"></a></td>
+    <td align="center"><a href="docs/showcase/images/iphone-schedule.png"><img src="docs/showcase/images/iphone-schedule.png" width="190" alt="Расписание iPhone с тёмной темой"></a></td>
+    <td align="center"><a href="docs/showcase/images/android-schedule.png"><img src="docs/showcase/images/android-schedule.png" width="187" alt="Дни недели и пары на экране Android"></a></td>
+  </tr>
+</table>
+
+<details>
+<summary>Учёба на iPhone и главная на iPad</summary>
+<br>
+<p align="center">
+  <a href="docs/showcase/images/iphone-study.png"><img src="docs/showcase/images/iphone-study.png" width="174" alt="Средний балл, учебные таблицы и дедлайны на iPhone"></a>
+  &nbsp;
+  <a href="docs/showcase/images/ipad-home.png"><img src="docs/showcase/images/ipad-home.png" width="285" alt="Главная iPad с расписанием и сессией в двух колонках"></a>
+</p>
+</details>
+
+[HTML-обзор](docs/showcase/index.html) с [CSS](docs/showcase/showcase.css) можно открыть в браузере из скачанной копии репозитория.
+
+## Код по компонентам
 
 | Компонент | Путеводитель | С чего начать в коде |
 | --- | --- | --- |
@@ -15,10 +50,8 @@ Timora объединяет расписания вузов, оценки и у�
 
 ## Руководства
 
-- [Развернуть Timora на своём сервере](docs/SELF_HOSTING.md)
-- [Подключить вуз и разобраться в работе парсеров](docs/PARSERS.md)
-- [Работать с API и понимать ответы об ошибках](docs/API.md)
-- [Оценка безопасности по OWASP](docs/security/README.md) и [канал сообщения об уязвимости](SECURITY.md)
+- [Развёртывание Timora на своём сервере](docs/SELF_HOSTING.md)
+- [Источники расписаний и добавление вуза](docs/PARSERS.md)
+- [API, авторизация и ответы об ошибках](docs/API.md)
+- [Оценка безопасности по OWASP](docs/security/README.md) и [сообщение об уязвимости](SECURITY.md)
 - [Лицензирование и уведомления об авторстве](LICENSE.md)
-
-Для запуска используйте Python-сервер в `python_backend/`. Релизы мобильных клиентов собираются отдельно.

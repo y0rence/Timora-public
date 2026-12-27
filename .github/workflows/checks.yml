@@ -14,8 +14,8 @@ jobs:
       run:
         working-directory: python_backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.14'
           cache: pip
@@ -28,8 +28,8 @@ jobs:
       run:
         working-directory: python_backend/miniapp
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: '22'
       - run: node --test apiroute.test.js lessons.test.js eios-errors.test.js grade-average.test.js

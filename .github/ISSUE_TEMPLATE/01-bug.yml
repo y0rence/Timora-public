@@ -1,0 +1,36 @@
+name: Ошибка в Timora
+description: Неполадка в приложении, мини-приложении, боте или на сервере.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Заявки видны всем. Уберите из текста и снимков пароли, токены и данные студентов.
+        Об уязвимости сообщите [лично в поддержку](https://t.me/timora_support).
+  - type: dropdown
+    id: component
+    attributes:
+      label: Где произошла ошибка
+      options:
+        - iOS или iPadOS
+        - Android
+        - Мини-приложение Telegram
+        - Мини-приложение ВКонтакте
+        - Бот Telegram
+        - Бот ВКонтакте
+        - Сервер или API
+        - Документация
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Версия и устройство
+      placeholder: Timora 6.6.3, iPhone, iOS 26
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Как воспроизвести
+      description: Укажите шаги, ожидаемый результат и что получилось на самом деле.
+    validations:
+      required: true

@@ -8,7 +8,7 @@
 
 Клиент на SwiftUI. [Вход и вкладки](Sources/App/RootView.swift), [состояние приложения](Sources/Core/Store/AppStore.swift), [API](Sources/Core/Networking/NativeAPI.swift), [виджеты](Widget/) и [тесты](Tests/).
 
-Откройте `UniqIOS.xcodeproj` в Xcode, выберите схему `UniqIOS` и симулятор. Проект фиксирует версию SwiftMath. При изменении состава файлов проект можно пересоздать из [project.yml](project.yml) командой `xcodegen generate`.
+Откройте `UniqIOS.xcodeproj` в Xcode, выберите схему `UniqIOS` и симулятор. Проект фиксирует версию SwiftMath. При изменении состава файлов проект можно пересоздать из [project.yml](project.yml) командой `xcodegen generate`. Выполняйте команды из `iOS/UniqIOS`. Если указанной модели нет, выберите установленный симулятор из вывода `-showdestinations`.
 
 ```sh
 xcodebuild -project UniqIOS.xcodeproj -scheme UniqIOS -showdestinations

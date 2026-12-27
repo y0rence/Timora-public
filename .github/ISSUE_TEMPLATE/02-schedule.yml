@@ -1,0 +1,22 @@
+name: Расписание вуза
+description: Пропущенные пары, устаревшие данные или ошибка времени и аудитории.
+body:
+  - type: input
+    id: location
+    attributes:
+      label: Вуз, группа и дата
+      placeholder: Укажите дату с годом и группу как на сайте вуза
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Страница расписания вуза
+      description: Добавьте публичную ссылку, если она есть.
+  - type: textarea
+    id: difference
+    attributes:
+      label: Что отличается
+      description: Укажите, что показала Timora, что опубликовал вуз и где вы это заметили.
+    validations:
+      required: true

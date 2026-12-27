@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <meta name="description" content="Timora Table в App Store, история версий, архитектура и развёртывание на своём сервере.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Timora Table — приложение и исходники">
+  <meta property="og:description" content="Расписание, оценки и учебники. Экраны Timora, архитектура и запуск на своём сервере.">
+  <meta property="og:url" content="https://y0rence.github.io/Timora-public/">
+  <meta property="og:image" content="https://y0rence.github.io/Timora-public/docs/showcase/images/repository-cover.webp">
+  <meta property="og:image:alt" content="Timora Table в светлой и тёмной темах">
   <title>Timora Table — обзор проекта и документация</title>
   <link rel="icon" href="python_backend/miniapp/timora-install-icon.png">
   <link rel="stylesheet" href="docs/showcase/showcase.css">
@@ -37,6 +43,7 @@
           <a class="button primary" href="https://apps.apple.com/ru/app/timora-table/id6809709036">Открыть в App Store <span aria-hidden="true">↗</span></a>
           <a class="button secondary" href="#deploy">Запустить свой сервер <span aria-hidden="true">↓</span></a>
         </div>
+        <p class="hero-source-links"><a class="text-link" href="#architecture">Посмотреть архитектуру</a><a class="text-link" href="#contribute">Участвовать</a></p>
       </div>
       <div class="hero-stage">
         <a class="hero-shot hero-home" href="docs/showcase/images/iphone-home.png" data-preview>
@@ -211,6 +218,17 @@ curl -fsS -o /dev/null -w '%{http_code}\n' \
         <a href="https://github.com/y0rence/Timora-public/tree/main/python_backend"><strong>Бэкенд</strong><span>Расписания, FastAPI и SQLite</span></a>
       </div>
     </section>
+
+    <section class="section" id="contribute" aria-labelledby="contribute-title">
+      <div class="section-heading">
+        <h2 id="contribute-title">Участие в проекте</h2>
+      </div>
+      <div class="component-grid">
+        <a href="https://github.com/y0rence/Timora-public/issues/new/choose"><strong>Создать заявку</strong><span>Ошибка, расписание вуза или предложение</span></a>
+        <a href="https://github.com/y0rence/Timora-public/blob/main/CONTRIBUTING.md"><strong>Внести изменения</strong><span>Подготовка, тесты и pull request</span></a>
+        <a href="https://github.com/y0rence/Timora-public/blob/main/SECURITY.md"><strong>Написать в поддержку</strong><span>Закрытый канал для обращений и уязвимостей</span></a>
+      </div>
+    </section>
   </main>
 
   <footer class="footer wrap">
@@ -220,6 +238,7 @@ curl -fsS -o /dev/null -w '%{http_code}\n' \
       <a href="https://github.com/y0rence/Timora-public/blob/main/docs/API.md">API</a>
       <a href="https://github.com/y0rence/Timora-public/blob/main/docs/PARSERS.md">Парсеры</a>
       <a href="https://github.com/y0rence/Timora-public/tree/main/docs/security">Безопасность</a>
+      <a href="https://github.com/y0rence/Timora-public/blob/main/LICENSE.md">Условия распространения</a>
       <a href="https://mytimora.ru">Сайт проекта</a>
     </nav>
   </footer>

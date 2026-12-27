@@ -1,50 +1,56 @@
 <p align="center">
-  <img src="python_backend/miniapp/timora-install-icon.png" width="84" height="84" alt="Логотип Timora">
-</p>
-<h1 align="center">Timora</h1>
-<p align="center">Расписание вузов, оценки и учебные материалы для iPhone, iPad, Android, Telegram и ВКонтакте.</p>
-<p align="center">
-  <a href="https://y0rence.github.io/Timora-public/">Интерактивный обзор</a> ·
-  <a href="docs/ARCHITECTURE.md">Архитектура</a> ·
-  <a href="https://apps.apple.com/ru/app/timora-table/id6809709036">App Store</a> ·
-  <a href="#код-по-компонентам">Исходники</a> ·
-  <a href="docs/SELF_HOSTING.md">Развернуть Timora</a>
+  <a href="https://y0rence.github.io/Timora-public/"><img src="docs/showcase/images/repository-cover.webp" width="900" alt="Timora Table. Главная в светлой теме и расписание в тёмной теме"></a>
 </p>
 
-## Как устроена Timora
+# Timora Table
 
-Приложения и мини-приложение обращаются к FastAPI. Боты используют общую логику расписания. Импортёры отдельно собирают и проверяют данные вузов, а сервер читает снимки расписаний и хранит пользовательское состояние в SQLite.
+Расписание вузов, экзамены, оценки и учебники на iPhone, iPad, Android, в Telegram и ВКонтакте. В репозитории собраны клиенты, сервер, парсеры расписаний и инструкции для самостоятельного запуска.
 
-**[Схема компонентов и потоки данных](docs/ARCHITECTURE.md)** · **[Интерактивная архитектура](https://y0rence.github.io/Timora-public/#architecture)**
+[**Посмотреть приложение**](https://y0rence.github.io/Timora-public/) · [Архитектура](docs/ARCHITECTURE.md) · [Запустить Timora](docs/SELF_HOSTING.md) · [Участвовать](CONTRIBUTING.md)
 
-## Timora в App Store
+[![Проверки GitHub Actions](https://github.com/y0rence/Timora-public/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/y0rence/Timora-public/actions/workflows/checks.yml)
 
-<table>
-  <tr>
-    <th align="center">Главная</th>
-    <th align="center">Расписание</th>
-    <th align="center">Учёба</th>
-  </tr>
-  <tr>
-    <td align="center"><a href="docs/showcase/images/app-store/iphone-home.webp"><img src="docs/showcase/images/app-store/iphone-home.webp" width="190" alt="Главная iPhone в галерее App Store"></a></td>
-    <td align="center"><a href="docs/showcase/images/app-store/iphone-schedule.webp"><img src="docs/showcase/images/app-store/iphone-schedule.webp" width="190" alt="Расписание iPhone в галерее App Store"></a></td>
-    <td align="center"><a href="docs/showcase/images/app-store/iphone-study.webp"><img src="docs/showcase/images/app-store/iphone-study.webp" width="190" alt="Учебные разделы Timora в галерее App Store"></a></td>
-  </tr>
-</table>
+## Что умеет Timora
+
+| Задача | Возможности |
+| --- | --- |
+| Расписание | Занятия по группе и преподавателю, ближайшие экзамены, виджеты и расписание в чатах Telegram и ВК. |
+| Учёба | Оценки, средний балл, справки, PDF-учебники с сохранением страницы. Оценки и справки зависят от подключения ЭИОС вуза. |
+| Работа с группой | Староста может публиковать групповые учебники и добавлять занятия. |
 
 <details>
-<summary>Экраны iPad и Android</summary>
+<summary><strong>Скриншоты iPhone, iPad и Android</strong></summary>
 <br>
 <p align="center">
-  <a href="docs/showcase/images/app-store/ipad-home.webp"><img src="docs/showcase/images/app-store/ipad-home.webp" width="300" alt="Двухколоночная главная iPad в галерее App Store"></a>
-  &nbsp;
-  <a href="docs/showcase/images/android-schedule.png"><img src="docs/showcase/images/android-schedule.png" width="180" alt="Расписание Timora на Android"></a>
+  <a href="docs/showcase/images/app-store/iphone-home.webp"><img src="docs/showcase/images/app-store/iphone-home.webp" width="145" alt="Главная Timora для iPhone из App Store"></a>
+  <a href="docs/showcase/images/app-store/ipad-home.webp"><img src="docs/showcase/images/app-store/ipad-home.webp" width="235" alt="Двухколоночная Timora для iPad из App Store"></a>
+  <a href="docs/showcase/images/android-schedule.png"><img src="docs/showcase/images/android-schedule.png" width="143" alt="Расписание Timora на Android"></a>
 </p>
 </details>
 
-В российском App Store на 27 декабря 2026 года доступна **6.6.3**. Сборка **6.6.6 (202612261701)** отправлена в TestFlight. [Что изменилось в магазине, бете и на сервере](docs/RELEASES.md).
+[App Store](https://apps.apple.com/ru/app/timora-table/id6809709036) · [Версии App Store и TestFlight](docs/RELEASES.md) · [Галерея](https://y0rence.github.io/Timora-public/#store)
 
-В [интерактивном обзоре](https://y0rence.github.io/Timora-public/) есть галерея, фильтр обновлений и переключение между сценариями архитектуры. Для просмотра офлайн откройте [README.html](README.html) в браузере из скачанной копии репозитория.
+## Начать работу
+
+| Цель | Инструкция |
+| --- | --- |
+| Проверить сервер и мини-приложение на своём компьютере | [Локальный запуск с новой SQLite-базой](docs/SELF_HOSTING.md#10-локальная-проверка-перед-развёртыванием) |
+| Установить Timora на сервер | [Ubuntu, HTTPS, импорт, боты и резервное копирование](docs/SELF_HOSTING.md) |
+| Подключить свой вуз | [Инструкция для провайдеров расписания](python_backend/ADD_INSTITUTION.md) |
+| Посмотреть HTML-обзор офлайн | Откройте [README.html](README.html) в браузере из скачанной копии репозитория. |
+
+Исходники можно получить по HTTPS. Для локального запуска сервера нужен Python 3.14.
+
+```sh
+git clone https://github.com/y0rence/Timora-public.git
+cd Timora-public
+```
+
+## Как устроена Timora
+
+iOS, Android и мини-приложение обращаются к FastAPI. Боты используют общую логику расписания. Импортёры отдельно собирают данные вузов и проверяют их перед заменой снимка. Сервер читает снимки и хранит пользовательское состояние в SQLite.
+
+[Схема компонентов и потоки данных](docs/ARCHITECTURE.md) · [Интерактивная архитектура](https://y0rence.github.io/Timora-public/#architecture) · [Документация API](docs/API.md) · [Парсеры расписаний](docs/PARSERS.md)
 
 ## Код по компонентам
 
@@ -57,11 +63,14 @@
 | Бот ВКонтакте | [Настройка ВК](docs/bots/vk.md) | [Получение событий](python_backend/vk_link.py) · [Меню](python_backend/bot_keyboard.py) |
 | Сервер | [Службы и тесты](python_backend/README.md) | [FastAPI](python_backend/native_api.py) · [Рассылки](python_backend/schedule_digest.py) |
 
-## Руководства
+## Участие в проекте
 
-- [Развёртывание Timora с нуля](docs/SELF_HOSTING.md) · Ubuntu, HTTPS, боты, импорт расписания, обновление и откат
-- [История версий](docs/RELEASES.md) · App Store, TestFlight и сервер
-- [Источники расписаний и добавление вуза](docs/PARSERS.md)
-- [API, авторизация и ответы об ошибках](docs/API.md)
-- [Оценка безопасности по OWASP](docs/security/README.md) и [сообщение об уязвимости](SECURITY.md)
-- [Лицензирование и уведомления об авторстве](LICENSE.md)
+Для обычных ошибок, неточностей в расписании и предложений есть отдельные формы. Вопросы по аккаунту и отчёты об уязвимостях направляйте в личную поддержку.
+
+[Создать заявку](https://github.com/y0rence/Timora-public/issues/new/choose) · [Подготовить pull request](CONTRIBUTING.md) · [Сообщить об уязвимости](SECURITY.md) · [Поддержка Timora](https://t.me/timora_support)
+
+## Условия распространения
+
+Для кода Timora опубликован проект условий распространения. У сторонних компонентов и ресурсов действуют собственные лицензии.
+
+[Условия распространения Timora](LICENSE.md) · [Уведомления о сторонних компонентах](NOTICE.md)

@@ -31,7 +31,7 @@ dig +short AAAA timora.example.org
 
 ## 2. Загрузите исходники и установите зависимости
 
-Используйте обычную учётную запись администратора с доступом к GitHub. Для приватного репозитория понадобится настроенный ключ SSH или другой штатный способ аутентификации. При развёртывании форка замените адрес Git на адрес своего репозитория.
+Выполняйте команды из своей обычной учётной записи администратора. Публичный репозиторий можно клонировать по HTTPS без входа в GitHub. При развёртывании форка подставьте его адрес.
 
 ```bash
 sudo useradd --system --user-group --home-dir /var/lib/timora --shell /usr/sbin/nologin timora
@@ -40,7 +40,7 @@ sudo install -d -m 0755 -o "$(id -un)" -g "$(id -gn)" /opt/timora/app
 sudo install -d -m 0750 -o timora -g timora /var/lib/timora
 sudo install -d -m 0750 /etc/timora
 
-git clone git@github.com:y0rence/Timora-public.git /opt/timora/app
+git clone https://github.com/y0rence/Timora-public.git /opt/timora/app
 git -C /opt/timora/app rev-parse --short HEAD
 sudo python3.14 -m venv /opt/timora/venv
 sudo /opt/timora/venv/bin/python -m pip install -r /opt/timora/app/python_backend/requirements.txt

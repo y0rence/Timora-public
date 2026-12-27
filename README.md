@@ -4,11 +4,18 @@
 <h1 align="center">Timora</h1>
 <p align="center">Расписание вузов, оценки и учебные материалы для iPhone, iPad, Android, Telegram и ВКонтакте.</p>
 <p align="center">
-  <a href="README.html">Интерактивный обзор</a> ·
+  <a href="https://y0rence.github.io/Timora-public/">Интерактивный обзор</a> ·
+  <a href="docs/ARCHITECTURE.md">Архитектура</a> ·
   <a href="https://apps.apple.com/ru/app/timora-table/id6809709036">App Store</a> ·
   <a href="#код-по-компонентам">Исходники</a> ·
   <a href="docs/SELF_HOSTING.md">Развернуть Timora</a>
 </p>
+
+## Как устроена Timora
+
+Приложения и мини-приложение обращаются к FastAPI. Боты используют общую логику расписания. Импортёры отдельно собирают и проверяют данные вузов, а сервер читает снимки расписаний и хранит пользовательское состояние в SQLite.
+
+**[Схема компонентов и потоки данных](docs/ARCHITECTURE.md)** · **[Интерактивная архитектура](https://y0rence.github.io/Timora-public/#architecture)**
 
 ## Timora в App Store
 
@@ -37,7 +44,7 @@
 
 В российском App Store на 27 декабря 2026 года доступна **6.6.3**. Сборка **6.6.6 (202612261701)** отправлена в TestFlight. [Что изменилось в магазине, бете и на сервере](docs/RELEASES.md).
 
-В [README.html](README.html) есть переключение iPhone, iPad и Android, полноразмерные снимки и фильтр обновлений. Откройте файл в браузере из скачанной копии репозитория.
+В [интерактивном обзоре](https://y0rence.github.io/Timora-public/) есть галерея, фильтр обновлений и переключение между сценариями архитектуры. Для просмотра офлайн откройте [README.html](README.html) в браузере из скачанной копии репозитория.
 
 ## Код по компонентам
 

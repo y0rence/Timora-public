@@ -1,0 +1,50 @@
+name: Обзор Timora на GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/pages.yml
+      - README.html
+      - docs/showcase/**
+      - python_backend/miniapp/timora-install-icon.png
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Подготовить обзор и ресурсы
+        run: |
+          mkdir -p dist/docs/showcase dist/python_backend/miniapp
+          cp README.html dist/index.html
+          cp docs/showcase/showcase.css docs/showcase/showcase.js dist/docs/showcase/
+          cp -R docs/showcase/images dist/docs/showcase/
+          cp python_backend/miniapp/timora-install-icon.png dist/python_backend/miniapp/
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

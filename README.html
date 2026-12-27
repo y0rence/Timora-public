@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="Timora Table в App Store, история версий, исходники и развёртывание на своём сервере.">
+  <meta name="description" content="Timora Table в App Store, история версий, архитектура и развёртывание на своём сервере.">
   <title>Timora Table — обзор проекта и документация</title>
   <link rel="icon" href="python_backend/miniapp/timora-install-icon.png">
   <link rel="stylesheet" href="docs/showcase/showcase.css">
@@ -15,7 +15,7 @@
   <header class="topbar wrap">
     <a class="brand" href="#content"><img src="python_backend/miniapp/timora-install-icon.png" width="40" height="40" alt=""><span>Timora Table</span></a>
     <nav aria-label="Разделы обзора">
-      <a href="#store">App Store</a><a href="#releases">Что нового</a><a href="#deploy">Развёртывание</a><a href="#code">Код</a>
+      <a href="#store">App Store</a><a href="#releases">Что нового</a><a href="#architecture">Архитектура</a><a href="#deploy">Сервер</a><a href="#code">Код</a>
     </nav>
     <div class="header-actions">
       <a class="repository" href="https://github.com/y0rence/Timora-public">GitHub <span aria-hidden="true">↗</span></a>
@@ -121,6 +121,59 @@
       </div>
     </section>
 
+    <section class="section architecture" id="architecture" aria-labelledby="architecture-title" data-architecture>
+      <div class="section-heading">
+        <div><h2 id="architecture-title">Как устроена Timora</h2><p>Проследите путь от приложения или источника вуза до ответа сервера.</p></div>
+        <a class="text-link" href="https://github.com/y0rence/Timora-public/blob/main/docs/ARCHITECTURE.md">Архитектура и исходники <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="switches flow-switches" role="group" aria-label="Сценарии архитектуры" data-flow-controls hidden>
+        <button type="button" data-flow="clients" aria-pressed="true" aria-controls="flow-clients">Клиенты</button>
+        <button type="button" data-flow="schedule" aria-pressed="false" aria-controls="flow-schedule">Расписание</button>
+        <button type="button" data-flow="identity" aria-pressed="false" aria-controls="flow-identity">Вход и профиль</button>
+        <button type="button" data-flow="outage" aria-pressed="false" aria-controls="flow-outage">Сбой источника</button>
+      </div>
+      <section class="flow-panel" id="flow-clients" data-flow-panel="clients" aria-labelledby="flow-clients-title">
+        <h3 id="flow-clients-title">Один бэкенд для приложений и ботов</h3>
+        <ol class="flow-steps">
+          <li><strong>Клиенты</strong><p>iOS, Android, мини-приложение Telegram и ВК, команды ботов.</p></li>
+          <li><strong>Точки входа</strong><p>HTTPS для приложений. Long polling Telegram и ВК для ботов.</p></li>
+          <li><strong>Общая логика</strong><p>FastAPI выбирает вуз, проверяет доступ и собирает ответ.</p></li>
+          <li><strong>Данные</strong><p>SQLite хранит пользовательское состояние. Снимки содержат расписания вузов.</p></li>
+        </ol>
+        <a class="text-link" href="https://github.com/y0rence/Timora-public/blob/main/docs/API.md">Маршруты API и форматы ответов <span aria-hidden="true">↗</span></a>
+      </section>
+      <section class="flow-panel" id="flow-schedule" data-flow-panel="schedule" aria-labelledby="flow-schedule-title">
+        <h3 id="flow-schedule-title">Из источника вуза в расписание группы</h3>
+        <ol class="flow-steps">
+          <li><strong>Источник вуза</strong><p>Провайдер читает расписание из HTML, JSON, PDF или таблицы.</p></li>
+          <li><strong>Импорт и проверка</strong><p>Для снимков импортёр проверяет, достаточно ли групп и дат получено.</p></li>
+          <li><strong>Хранилище</strong><p>При успешной проверке новый снимок атомарно заменяет предыдущий.</p></li>
+          <li><strong>Выдача клиенту</strong><p>API подбирает занятия по группе и дате, учитывает изменения старосты.</p></li>
+        </ol>
+        <a class="text-link" href="https://github.com/y0rence/Timora-public/blob/main/docs/PARSERS.md">Как работают парсеры и как добавить вуз <span aria-hidden="true">↗</span></a>
+      </section>
+      <section class="flow-panel" id="flow-identity" data-flow-panel="identity" aria-labelledby="flow-identity-title">
+        <h3 id="flow-identity-title">От клиента к личному профилю</h3>
+        <ol class="flow-steps">
+          <li><strong>Начало сессии</strong><p>iOS и Android открывают сессию устройства. Telegram и ВК передают данные запуска.</p></li>
+          <li><strong>Проверка доступа</strong><p>Сервер проверяет сессию или подпись платформы и права на действие.</p></li>
+          <li><strong>Профиль</strong><p>Настройки и привязки хранятся в SQLite.</p></li>
+          <li><strong>Учебные данные</strong><p>Для оценок и справок сервер использует адаптеры ЭИОС подключённого вуза.</p></li>
+        </ol>
+        <a class="text-link" href="https://github.com/y0rence/Timora-public/blob/main/docs/ARCHITECTURE.md#профиль-сессии-и-эиос">Сессии, привязки и ЭИОС <span aria-hidden="true">↗</span></a>
+      </section>
+      <section class="flow-panel" id="flow-outage" data-flow-panel="outage" aria-labelledby="flow-outage-title">
+        <h3 id="flow-outage-title">Что происходит, если вуз недоступен</h3>
+        <ol class="flow-steps">
+          <li><strong>Сбой импорта</strong><p>Источник пуст, недоступен или вернул неполные данные.</p></li>
+          <li><strong>Последний снимок</strong><p>Провал импорта сохраняет прежний проверенный снимок.</p></li>
+          <li><strong>Расписание</strong><p>API может показать ранее полученные данные. Неподтверждённая дата отличается от дня без пар.</p></li>
+          <li><strong>Резервный API</strong><p>При отдельной настройке резерв обслуживает часть операций чтения расписания.</p></li>
+        </ol>
+        <a class="text-link" href="https://github.com/y0rence/Timora-public/blob/main/docs/ARCHITECTURE.md#состояние-и-отказоустойчивость">Хранилища и восстановление <span aria-hidden="true">↗</span></a>
+      </section>
+    </section>
+
     <section class="section" id="deploy" aria-labelledby="deploy-title">
       <div class="deploy-card">
         <div>
@@ -163,6 +216,7 @@ curl -fsS -o /dev/null -w '%{http_code}\n' \
   <footer class="footer wrap">
     <strong>Timora Table</strong>
     <nav aria-label="Руководства">
+      <a href="https://github.com/y0rence/Timora-public/blob/main/docs/ARCHITECTURE.md">Архитектура</a>
       <a href="https://github.com/y0rence/Timora-public/blob/main/docs/API.md">API</a>
       <a href="https://github.com/y0rence/Timora-public/blob/main/docs/PARSERS.md">Парсеры</a>
       <a href="https://github.com/y0rence/Timora-public/tree/main/docs/security">Безопасность</a>

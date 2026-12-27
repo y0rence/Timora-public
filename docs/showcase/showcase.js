@@ -85,6 +85,22 @@ if (releaseControls) {
   releaseControls.hidden = false;
 }
 
+const architecture = document.querySelector('[data-architecture]');
+if (architecture) {
+  const controls = architecture.querySelector('[data-flow-controls]');
+  const choices = controls.querySelectorAll('[data-flow]');
+  const panels = architecture.querySelectorAll('[data-flow-panel]');
+
+  function showFlow(flow) {
+    for (const choice of choices) choice.setAttribute('aria-pressed', String(choice.dataset.flow === flow));
+    for (const panel of panels) panel.hidden = panel.dataset.flowPanel !== flow;
+  }
+
+  for (const choice of choices) choice.addEventListener('click', () => showFlow(choice.dataset.flow));
+  showFlow(choices[0].dataset.flow);
+  controls.hidden = false;
+}
+
 const preview = document.querySelector('[data-preview-dialog]');
 if (preview && typeof preview.showModal === 'function') {
   const image = preview.querySelector('[data-preview-image]');

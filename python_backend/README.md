@@ -1,7 +1,7 @@
 <p align="center"><a href="../README.md"><img src="../python_backend/miniapp/timora-install-icon.png" width="60" height="60" alt="Timora"></a></p>
 <h1 align="center">Сервер Timora</h1>
 <p align="center">FastAPI, расписания вузов, мини-приложение и боты.</p>
-<p align="center"><a href="../README.md">Все компоненты</a> · <a href="../docs/SELF_HOSTING.md">Развёртывание</a> · <a href="../docs/API.md">API</a></p>
+<p align="center"><a href="../README.md">Все компоненты</a> · <a href="../docs/ARCHITECTURE.md">Архитектура</a> · <a href="../docs/SELF_HOSTING.md">Развёртывание</a> · <a href="../docs/API.md">API</a></p>
 
 ## Код и запуск
 

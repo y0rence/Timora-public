@@ -4,38 +4,40 @@
 <h1 align="center">Timora</h1>
 <p align="center">Расписание вузов, оценки и учебные материалы для iPhone, iPad, Android, Telegram и ВКонтакте.</p>
 <p align="center">
-  <a href="#экраны-приложений">Экраны</a> ·
+  <a href="README.html">Интерактивный обзор</a> ·
+  <a href="https://apps.apple.com/ru/app/timora-table/id6809709036">App Store</a> ·
   <a href="#код-по-компонентам">Исходники</a> ·
-  <a href="docs/SELF_HOSTING.md">Развернуть Timora</a> ·
-  <a href="https://mytimora.ru">Сайт проекта</a>
+  <a href="docs/SELF_HOSTING.md">Развернуть Timora</a>
 </p>
 
-## Экраны приложений
+## Timora в App Store
 
 <table>
   <tr>
-    <th align="center">Главная · iPhone</th>
-    <th align="center">Расписание · iPhone</th>
-    <th align="center">Расписание · Android</th>
+    <th align="center">Главная</th>
+    <th align="center">Расписание</th>
+    <th align="center">Учёба</th>
   </tr>
   <tr>
-    <td align="center"><a href="docs/showcase/images/iphone-home.png"><img src="docs/showcase/images/iphone-home.png" width="190" alt="Главная iPhone с текущей парой и занятиями на сегодня"></a></td>
-    <td align="center"><a href="docs/showcase/images/iphone-schedule.png"><img src="docs/showcase/images/iphone-schedule.png" width="190" alt="Расписание iPhone с тёмной темой"></a></td>
-    <td align="center"><a href="docs/showcase/images/android-schedule.png"><img src="docs/showcase/images/android-schedule.png" width="187" alt="Дни недели и пары на экране Android"></a></td>
+    <td align="center"><a href="docs/showcase/images/app-store/iphone-home.webp"><img src="docs/showcase/images/app-store/iphone-home.webp" width="190" alt="Главная iPhone в галерее App Store"></a></td>
+    <td align="center"><a href="docs/showcase/images/app-store/iphone-schedule.webp"><img src="docs/showcase/images/app-store/iphone-schedule.webp" width="190" alt="Расписание iPhone в галерее App Store"></a></td>
+    <td align="center"><a href="docs/showcase/images/app-store/iphone-study.webp"><img src="docs/showcase/images/app-store/iphone-study.webp" width="190" alt="Учебные разделы Timora в галерее App Store"></a></td>
   </tr>
 </table>
 
 <details>
-<summary>Учёба на iPhone и главная на iPad</summary>
+<summary>Экраны iPad и Android</summary>
 <br>
 <p align="center">
-  <a href="docs/showcase/images/iphone-study.png"><img src="docs/showcase/images/iphone-study.png" width="174" alt="Средний балл, учебные таблицы и дедлайны на iPhone"></a>
+  <a href="docs/showcase/images/app-store/ipad-home.webp"><img src="docs/showcase/images/app-store/ipad-home.webp" width="300" alt="Двухколоночная главная iPad в галерее App Store"></a>
   &nbsp;
-  <a href="docs/showcase/images/ipad-home.png"><img src="docs/showcase/images/ipad-home.png" width="285" alt="Главная iPad с расписанием и сессией в двух колонках"></a>
+  <a href="docs/showcase/images/android-schedule.png"><img src="docs/showcase/images/android-schedule.png" width="180" alt="Расписание Timora на Android"></a>
 </p>
 </details>
 
-[HTML-обзор](docs/showcase/index.html) с [CSS](docs/showcase/showcase.css) можно открыть в браузере из скачанной копии репозитория.
+В российском App Store на 27 декабря 2026 года доступна **6.6.3**. Сборка **6.6.6 (202612261701)** отправлена в TestFlight. [Что изменилось в магазине, бете и на сервере](docs/RELEASES.md).
+
+В [README.html](README.html) есть переключение iPhone, iPad и Android, полноразмерные снимки и фильтр обновлений. Откройте файл в браузере из скачанной копии репозитория.
 
 ## Код по компонентам
 
@@ -50,7 +52,8 @@
 
 ## Руководства
 
-- [Развёртывание Timora на своём сервере](docs/SELF_HOSTING.md)
+- [Развёртывание Timora с нуля](docs/SELF_HOSTING.md) · Ubuntu, HTTPS, боты, импорт расписания, обновление и откат
+- [История версий](docs/RELEASES.md) · App Store, TestFlight и сервер
 - [Источники расписаний и добавление вуза](docs/PARSERS.md)
 - [API, авторизация и ответы об ошибках](docs/API.md)
 - [Оценка безопасности по OWASP](docs/security/README.md) и [сообщение об уязвимости](SECURITY.md)

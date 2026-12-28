@@ -1,56 +1,52 @@
 <p align="center">
-  <a href="https://y0rence.github.io/Timora-public/"><img src="docs/showcase/images/repository-cover.webp" width="900" alt="Timora Table. Главная в светлой теме и расписание в тёмной теме"></a>
+  <img src="python_backend/miniapp/timora-install-icon.png" width="64" height="64" alt="">
 </p>
 
-# Timora Table
+<h1 align="center">Timora Table</h1>
 
-Расписание вузов, экзамены, оценки и учебники на iPhone, iPad, Android, в Telegram и ВКонтакте. В репозитории собраны клиенты, сервер, парсеры расписаний и инструкции для самостоятельного запуска.
+<p align="center">Расписание вузов, экзамены, оценки и PDF-учебники</p>
+<p align="center">
+  <a href="https://y0rence.github.io/Timora-public/"><strong>Интерактивный обзор</strong></a> ·
+  <a href="https://apps.apple.com/ru/app/timora-table/id6809709036">App Store</a> ·
+  <a href="docs/ARCHITECTURE.md">Архитектура</a> ·
+  <a href="docs/SELF_HOSTING.md">Свой сервер</a>
+</p>
 
-[**Посмотреть приложение**](https://y0rence.github.io/Timora-public/) · [Архитектура](docs/ARCHITECTURE.md) · [Запустить Timora](docs/SELF_HOSTING.md) · [Участвовать](CONTRIBUTING.md)
-
-[![Проверки GitHub Actions](https://github.com/y0rence/Timora-public/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/y0rence/Timora-public/actions/workflows/checks.yml)
+<p align="center">
+  <a href="docs/showcase/images/iphone-schedule.png"><img src="docs/showcase/images/iphone-schedule.png" width="22%" alt="Недельное расписание на iPhone в тёмной теме"></a>&nbsp;
+  <a href="docs/showcase/images/ipad-home.png"><img src="docs/showcase/images/ipad-home.png" width="36%" alt="Двухколоночная главная Timora на iPad"></a>&nbsp;
+  <a href="docs/showcase/images/android-schedule.png"><img src="docs/showcase/images/android-schedule.png" width="21%" alt="Расписание занятий и аудитории на Android"></a>
+</p>
+<p align="center">
+  iPhone · iPad · Android<br>
+  <a href="https://y0rence.github.io/Timora-public/#store">Все скриншоты</a> ·
+  <a href="docs/RELEASES.md">История версий</a>
+</p>
 
 ## Что умеет Timora
 
-| Задача | Возможности |
-| --- | --- |
-| Расписание | Занятия по группе и преподавателю, ближайшие экзамены, виджеты и расписание в чатах Telegram и ВК. |
-| Учёба | Оценки, средний балл, справки, PDF-учебники с сохранением страницы. Оценки и справки зависят от подключения ЭИОС вуза. |
-| Работа с группой | Староста может публиковать групповые учебники и добавлять занятия. |
-
-<details>
-<summary><strong>Скриншоты iPhone, iPad и Android</strong></summary>
-<br>
-<p align="center">
-  <a href="docs/showcase/images/app-store/iphone-home.webp"><img src="docs/showcase/images/app-store/iphone-home.webp" width="145" alt="Главная Timora для iPhone из App Store"></a>
-  <a href="docs/showcase/images/app-store/ipad-home.webp"><img src="docs/showcase/images/app-store/ipad-home.webp" width="235" alt="Двухколоночная Timora для iPad из App Store"></a>
-  <a href="docs/showcase/images/android-schedule.png"><img src="docs/showcase/images/android-schedule.png" width="143" alt="Расписание Timora на Android"></a>
-</p>
-</details>
-
-[App Store](https://apps.apple.com/ru/app/timora-table/id6809709036) · [Версии App Store и TestFlight](docs/RELEASES.md) · [Галерея](https://y0rence.github.io/Timora-public/#store)
+- **Расписание.** Пары по группе и преподавателю, ближайшие экзамены, виджеты и расписание в чатах Telegram и ВКонтакте.
+- **Учёба.** Оценки, средний балл, справки и PDF-учебники с сохранением страницы. Оценки и справки доступны через подключённый ЭИОС вуза.
+- **Группа.** Староста может добавлять занятия и делиться учебниками с группой.
 
 ## Начать работу
-
-| Цель | Инструкция |
-| --- | --- |
-| Проверить сервер и мини-приложение на своём компьютере | [Локальный запуск с новой SQLite-базой](docs/SELF_HOSTING.md#10-локальная-проверка-перед-развёртыванием) |
-| Установить Timora на сервер | [Ubuntu, HTTPS, импорт, боты и резервное копирование](docs/SELF_HOSTING.md) |
-| Подключить свой вуз | [Инструкция для провайдеров расписания](python_backend/ADD_INSTITUTION.md) |
-| Посмотреть HTML-обзор офлайн | Откройте [README.html](README.html) в браузере из скачанной копии репозитория. |
-
-Исходники можно получить по HTTPS. Для локального запуска сервера нужен Python 3.14.
 
 ```sh
 git clone https://github.com/y0rence/Timora-public.git
 cd Timora-public
 ```
 
+- **На компьютере.** Запустите FastAPI и мини-приложение с новой SQLite-базой. Нужен Python 3.14. [Локальный запуск](docs/SELF_HOSTING.md#10-локальная-проверка-перед-развёртыванием)
+- **На своём сервере.** Настройте Ubuntu, HTTPS, импорт расписания, ботов и резервное копирование. [Развёртывание](docs/SELF_HOSTING.md)
+- **Для своего вуза.** Посмотрите, как подключить источник расписания и проверить его ответы. [Добавление вуза](python_backend/ADD_INSTITUTION.md)
+
 ## Как устроена Timora
 
 iOS, Android и мини-приложение обращаются к FastAPI. Боты используют общую логику расписания. Импортёры отдельно собирают данные вузов и проверяют их перед заменой снимка. Сервер читает снимки и хранит пользовательское состояние в SQLite.
 
-[Схема компонентов и потоки данных](docs/ARCHITECTURE.md) · [Интерактивная архитектура](https://y0rence.github.io/Timora-public/#architecture) · [Документация API](docs/API.md) · [Парсеры расписаний](docs/PARSERS.md)
+[Схема компонентов](docs/ARCHITECTURE.md) · [Интерактивная архитектура](https://y0rence.github.io/Timora-public/#architecture) · [Документация API](docs/API.md) · [Парсеры](docs/PARSERS.md)
+
+Для просмотра обзора офлайн откройте [README.html](README.html) в браузере из скачанной копии репозитория.
 
 ## Код по компонентам
 
@@ -64,6 +60,8 @@ iOS, Android и мини-приложение обращаются к FastAPI. �
 | Сервер | [Службы и тесты](python_backend/README.md) | [FastAPI](python_backend/native_api.py) · [Рассылки](python_backend/schedule_digest.py) |
 
 ## Участие в проекте
+
+[![Проверки GitHub Actions](https://github.com/y0rence/Timora-public/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/y0rence/Timora-public/actions/workflows/checks.yml)
 
 Для обычных ошибок, неточностей в расписании и предложений есть отдельные формы. Вопросы по аккаунту и отчёты об уязвимостях направляйте в личную поддержку.
 

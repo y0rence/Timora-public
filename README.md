@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="python_backend/miniapp/timora-install-icon.png" width="64" height="64" alt="">
+  <img src="python_backend/miniapp/timora-install-icon.png" width="64" height="64" alt="Логотип Timora Table">
 </p>
 
 <h1 align="center">Timora Table</h1>
@@ -13,9 +13,9 @@
 </p>
 
 <p align="center">
-  <a href="docs/showcase/images/iphone-schedule.png"><img src="docs/showcase/images/iphone-schedule.png" width="22%" alt="Недельное расписание на iPhone в тёмной теме"></a>&nbsp;
+  <a href="docs/showcase/images/iphone-schedule.png"><img src="docs/showcase/images/iphone-schedule.png" width="22.08%" alt="Недельное расписание на iPhone в тёмной теме"></a>&nbsp;
   <a href="docs/showcase/images/ipad-home.png"><img src="docs/showcase/images/ipad-home.png" width="36%" alt="Двухколоночная главная Timora на iPad"></a>&nbsp;
-  <a href="docs/showcase/images/android-schedule.png"><img src="docs/showcase/images/android-schedule.png" width="21%" alt="Расписание занятий и аудитории на Android"></a>
+  <a href="docs/showcase/images/android-schedule.png"><img src="docs/showcase/images/android-schedule.png" width="21.6%" alt="Расписание занятий и аудитории на Android"></a>
 </p>
 <p align="center">
   iPhone · iPad · Android<br>

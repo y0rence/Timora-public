@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://y0rence.github.io/Timora-public/"><strong>Интерактивный обзор</strong></a> ·
   <a href="https://apps.apple.com/ru/app/timora-table/id6809709036">App Store</a> ·
-  <a href="docs/ARCHITECTURE.md">Архитектура</a> ·
+  <a href="docs/README.md">Документация</a> ·
   <a href="docs/SELF_HOSTING.md">Свой сервер</a>
 </p>
 
@@ -22,6 +22,8 @@
   <a href="https://y0rence.github.io/Timora-public/#store">Все скриншоты</a> ·
   <a href="docs/RELEASES.md">История версий</a>
 </p>
+
+> **Ищете файл?** Откройте каталог и введите имя файла, часть пути или название компонента. [Поиск по ключевым файлам](https://y0rence.github.io/Timora-public/#code) · [Указатель документации](docs/README.md)
 
 ## Что умеет Timora
 
@@ -65,10 +67,10 @@ iOS, Android и мини-приложение обращаются к FastAPI. �
 
 Для обычных ошибок, неточностей в расписании и предложений есть отдельные формы. Вопросы по аккаунту и отчёты об уязвимостях направляйте в личную поддержку.
 
-[Создать заявку](https://github.com/y0rence/Timora-public/issues/new/choose) · [Подготовить pull request](CONTRIBUTING.md) · [Сообщить об уязвимости](SECURITY.md) · [Поддержка Timora](https://t.me/timora_support)
+[Создать заявку](https://github.com/y0rence/Timora-public/issues/new/choose) · [Подготовить pull request](CONTRIBUTING.md) · [Правила общения](CODE_OF_CONDUCT.md) · [Сообщить об уязвимости](SECURITY.md) · [Поддержка Timora](https://t.me/timora_support)
 
-## Условия распространения
+## Условия использования
 
-Для кода Timora опубликован проект условий распространения. У сторонних компонентов и ресурсов действуют собственные лицензии.
+Для собственного кода и документации Timora Apache-2.0 рассматривается для будущего лицензирования. Сторонние компоненты и ресурсы распространяются по своим лицензиям.
 
-[Условия распространения Timora](LICENSE.md) · [Уведомления о сторонних компонентах](NOTICE.md)
+[Условия использования материалов репозитория](LICENSE.md) · [Уведомления о сторонних компонентах](NOTICE.md)

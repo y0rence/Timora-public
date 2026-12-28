@@ -1,5 +1,42 @@
 'use strict';
 
+const fileIndex = document.querySelector('[data-file-index]');
+if (fileIndex) {
+  const search = fileIndex.querySelector('[data-file-search]');
+  const input = search.querySelector('input');
+  const status = search.querySelector('[data-file-status]');
+  const normalize = value => value.toLocaleLowerCase('ru').replaceAll('ё', 'е');
+  const groups = Array.from(fileIndex.querySelectorAll('[data-file-group]'), group => {
+    const category = group.querySelector('h3').textContent;
+    const entries = Array.from(group.querySelectorAll('li'), entry => {
+      const link = entry.querySelector('a');
+      const path = new URL(link.href).pathname.split('/blob/main/').pop();
+      return { entry, text: normalize(`${category} ${link.textContent} ${path}`) };
+    });
+    return { group, entries };
+  });
+  const total = groups.reduce((count, { entries }) => count + entries.length, 0);
+
+  function filterFiles() {
+    const terms = normalize(input.value).trim().split(/\s+/).filter(Boolean);
+    let matches = 0;
+    for (const { group, entries } of groups) {
+      let groupMatches = 0;
+      for (const { entry, text } of entries) {
+        entry.hidden = !terms.every(term => text.includes(term));
+        if (!entry.hidden) groupMatches++;
+      }
+      group.hidden = groupMatches === 0;
+      matches += groupMatches;
+    }
+    status.textContent = matches ? `Показано ${matches} из ${total}` : 'Файлы не найдены. Попробуйте другое название или часть пути.';
+  }
+
+  input.addEventListener('input', filterFiles);
+  filterFiles();
+  search.hidden = false;
+}
+
 const themeSelect = document.querySelector('[data-theme-select]');
 if (themeSelect) {
   const themeKey = 'timora-readme-theme';

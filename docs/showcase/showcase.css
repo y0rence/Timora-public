@@ -205,6 +205,37 @@ pre { margin: .7rem 0 .45rem; padding: .75rem; overflow-x: auto; background: var
 .component-grid a:hover { border-color: var(--ink); }
 .component-grid a:hover strong { text-decoration: underline; }
 .component-grid span { color: var(--muted); font-size: .86rem; }
+.file-search { margin-bottom: 1.15rem; }
+.file-search label { display: block; margin-bottom: .35rem; font-size: .87rem; font-weight: 680; }
+.file-search input {
+  width: min(100%, 38rem);
+  min-height: 46px;
+  padding: .65rem .85rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.file-search input:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.file-status { margin-top: .5rem; color: var(--muted); font-size: .85rem; }
+.file-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
+.file-group {
+  min-width: 0;
+  align-self: start;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.file-group h3 { padding: .8rem 1rem; background: var(--soft-panel); font-size: .98rem; }
+.file-list { margin: 0; padding: 0; list-style: none; }
+.file-list li:not([hidden]) ~ li { border-top: 1px solid var(--line); }
+.file-list a { display: grid; gap: .13rem; min-height: 3.2rem; padding: .65rem 1rem; text-decoration: none; }
+.file-list a:hover strong { text-decoration: underline; }
+.file-list a:focus-visible { outline-offset: -3px; }
+.file-list strong { font-size: .88rem; }
+.file-list code { overflow-wrap: anywhere; color: var(--muted); font-size: .8rem; }
 .footer { margin-top: 2rem; border-top: 1px solid var(--line); }
 
 .image-dialog { max-width: min(94vw, 900px); max-height: 94vh; padding: .9rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); color: var(--ink); }
@@ -241,6 +272,7 @@ pre { margin: .7rem 0 .45rem; padding: .75rem; overflow-x: auto; background: var
   .release-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem .6rem; }
   .flow-steps { grid-template-columns: minmax(0, 1fr); gap: .85rem; }
   .flow-steps li + li::before { inset: -.65rem auto auto 1.45rem; transform: rotate(135deg); }
+  .file-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 365px) {

@@ -1,6 +1,6 @@
 # Участие в разработке Timora
 
-Начните с [архитектуры](docs/ARCHITECTURE.md) или выберите компонент в [карте репозитория](README.md#код-по-компонентам). Обычные ошибки и предложения можно оставить через [формы GitHub](https://github.com/y0rence/Timora-public/issues/new/choose). Запросы по аккаунту и отчёты об уязвимостях отправляйте [лично](SECURITY.md).
+Выберите компонент в указателе документации. Обычные ошибки и предложения отправляйте через формы GitHub, обращения по аккаунту и сообщения об уязвимостях — лично. [Указатель документации](docs/README.md) · [Формы GitHub](https://github.com/y0rence/Timora-public/issues/new/choose) · [Личный канал](SECURITY.md)
 
 ## От изменения до pull request
 
@@ -28,3 +28,5 @@ node --test apiroute.test.js lessons.test.js eios-errors.test.js grade-average.t
 [Проверки GitHub Actions](https://github.com/y0rence/Timora-public/actions/workflows/checks.yml) запускают эти наборы при push и pull request. Используйте [руководство iOS](iOS/UniqIOS/README.md) и [руководство Android](android_app/native/README.md) для проверок нативных клиентов.
 
 Комментарии пишите по-русски и кратко. Объясняйте причину ограничения, побочный эффект или формат данных. Описание сценария и инструкции по запуску храните в документации. Сохраните исходные уведомления об авторстве зависимостей.
+
+[Правила общения](CODE_OF_CONDUCT.md) · [Условия использования материалов](LICENSE.md)

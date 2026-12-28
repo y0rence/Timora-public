@@ -21,7 +21,7 @@
   <header class="topbar wrap">
     <a class="brand" href="#content"><img src="python_backend/miniapp/timora-install-icon.png" width="40" height="40" alt=""><span>Timora Table</span></a>
     <nav aria-label="Разделы обзора">
-      <a href="#store">App Store</a><a href="#releases">Что нового</a><a href="#architecture">Архитектура</a><a href="#deploy">Сервер</a><a href="#code">Код</a>
+      <a href="#store">App Store</a><a href="#releases">Что нового</a><a href="#architecture">Архитектура</a><a href="#deploy">Сервер</a><a href="#code">Файлы</a>
     </nav>
     <div class="header-actions">
       <a class="repository" href="https://github.com/y0rence/Timora-public">GitHub <span aria-hidden="true">↗</span></a>
@@ -43,7 +43,7 @@
           <a class="button primary" href="https://apps.apple.com/ru/app/timora-table/id6809709036">Открыть в App Store <span aria-hidden="true">↗</span></a>
           <a class="button secondary" href="#deploy">Запустить свой сервер <span aria-hidden="true">↓</span></a>
         </div>
-        <p class="hero-source-links"><a class="text-link" href="#architecture">Посмотреть архитектуру</a><a class="text-link" href="#contribute">Участвовать</a></p>
+        <p class="hero-source-links"><a class="text-link" href="#code">Найти файл</a><a class="text-link" href="#contribute">Участвовать</a></p>
       </div>
       <div class="hero-stage">
         <a class="hero-shot hero-home" href="docs/showcase/images/iphone-home.png" data-preview>
@@ -207,15 +207,75 @@ curl -fsS -o /dev/null -w '%{http_code}\n' \
       </div>
     </section>
 
-    <section class="section" id="code" aria-labelledby="code-title">
-      <div class="section-heading"><h2 id="code-title">Исходники и документация</h2></div>
-      <div class="component-grid">
-        <a href="https://github.com/y0rence/Timora-public/tree/main/iOS/UniqIOS"><strong>iOS и iPadOS</strong><span>SwiftUI, виджеты и тесты</span></a>
-        <a href="https://github.com/y0rence/Timora-public/tree/main/android_app/native"><strong>Android</strong><span>Kotlin и Jetpack Compose</span></a>
-        <a href="https://github.com/y0rence/Timora-public/tree/main/python_backend/miniapp"><strong>Мини-приложение</strong><span>Общий клиент Telegram и ВК</span></a>
-        <a href="https://github.com/y0rence/Timora-public/blob/main/docs/bots/telegram.md"><strong>Бот Telegram</strong><span>Меню и настройка бота</span></a>
-        <a href="https://github.com/y0rence/Timora-public/blob/main/docs/bots/vk.md"><strong>Бот ВКонтакте</strong><span>Сообщество и Bots Long Poll</span></a>
-        <a href="https://github.com/y0rence/Timora-public/tree/main/python_backend"><strong>Бэкенд</strong><span>Расписания, FastAPI и SQLite</span></a>
+    <section class="section" id="code" aria-labelledby="code-title" data-file-index>
+      <div class="section-heading">
+        <div><h2 id="code-title">Путеводитель по файлам</h2><p>Точки входа в код, инструкции и условия использования.</p></div>
+        <a class="text-link" href="https://github.com/y0rence/Timora-public/blob/main/docs/README.md">Вся документация <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="file-search" data-file-search hidden>
+        <label for="file-search">Поиск по названию и пути файла</label>
+        <input id="file-search" type="search" placeholder="Например, Android, API или Caddy" autocomplete="off">
+        <p class="file-status" role="status" data-file-status></p>
+      </div>
+      <div class="file-grid">
+        <section class="file-group" aria-labelledby="files-clients" data-file-group>
+          <h3 id="files-clients">Мобильные клиенты</h3>
+          <ul class="file-list">
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/iOS/UniqIOS/README.md"><strong>Сборка iOS и iPadOS</strong><code>README.md</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/iOS/UniqIOS/Sources/App/RootView.swift"><strong>Навигация iOS</strong><code>RootView.swift</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/android_app/native/README.md"><strong>Сборка Android</strong><code>README.md</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/android_app/native/app/src/main/kotlin/com/timora/nativeapp/data/ScheduleRepository.kt"><strong>Расписание Android</strong><code>ScheduleRepository.kt</code></a></li>
+          </ul>
+        </section>
+        <section class="file-group" aria-labelledby="files-messengers" data-file-group>
+          <h3 id="files-messengers">Telegram и ВКонтакте</h3>
+          <ul class="file-list">
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/python_backend/miniapp/app.js"><strong>Код мини-приложения</strong><code>app.js</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/python_backend/mini_app.py"><strong>Серверные маршруты мини-приложения</strong><code>mini_app.py</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/docs/bots/telegram.md"><strong>Настройка бота Telegram</strong><code>telegram.md</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/docs/bots/vk.md"><strong>Настройка бота ВК</strong><code>vk.md</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/python_backend/bot_keyboard.py"><strong>Меню ботов</strong><code>bot_keyboard.py</code></a></li>
+          </ul>
+        </section>
+        <section class="file-group" aria-labelledby="files-backend" data-file-group>
+          <h3 id="files-backend">Сервер и данные</h3>
+          <ul class="file-list">
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/python_backend/native_api.py"><strong>Маршруты FastAPI</strong><code>native_api.py</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/python_backend/html_sync.py"><strong>Импорт расписания</strong><code>html_sync.py</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/python_backend/institutions.py"><strong>Каталог вузов</strong><code>institutions.py</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/python_backend/sqlite_db.py"><strong>Подключение SQLite</strong><code>sqlite_db.py</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/python_backend/ADD_INSTITUTION.md"><strong>Добавление вуза</strong><code>ADD_INSTITUTION.md</code></a></li>
+          </ul>
+        </section>
+        <section class="file-group" aria-labelledby="files-deploy" data-file-group>
+          <h3 id="files-deploy">Установка и сопровождение</h3>
+          <ul class="file-list">
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/docs/SELF_HOSTING.md"><strong>Развёртывание Timora</strong><code>SELF_HOSTING.md</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/deploy/self-host/timora.env.example"><strong>Переменные окружения</strong><code>timora.env.example</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/deploy/self-host/timora.service"><strong>Служба systemd</strong><code>timora.service</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/deploy/self-host/Caddyfile.example"><strong>Конфигурация Caddy</strong><code>Caddyfile.example</code></a></li>
+          </ul>
+        </section>
+        <section class="file-group" aria-labelledby="files-guides" data-file-group>
+          <h3 id="files-guides">Руководства</h3>
+          <ul class="file-list">
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/docs/README.md"><strong>Указатель документации</strong><code>README.md</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/docs/ARCHITECTURE.md"><strong>Архитектура</strong><code>ARCHITECTURE.md</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/docs/API.md"><strong>Контракт API</strong><code>API.md</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/docs/PARSERS.md"><strong>Провайдеры расписания</strong><code>PARSERS.md</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/docs/RELEASES.md"><strong>История версий</strong><code>RELEASES.md</code></a></li>
+          </ul>
+        </section>
+        <section class="file-group" aria-labelledby="files-policies" data-file-group>
+          <h3 id="files-policies">Участие и условия использования</h3>
+          <ul class="file-list">
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/CONTRIBUTING.md"><strong>Внести изменения</strong><code>CONTRIBUTING.md</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/CODE_OF_CONDUCT.md"><strong>Правила общения</strong><code>CODE_OF_CONDUCT.md</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/SECURITY.md"><strong>Сообщить об уязвимости</strong><code>SECURITY.md</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/LICENSE.md"><strong>Условия использования</strong><code>LICENSE.md</code></a></li>
+            <li><a href="https://github.com/y0rence/Timora-public/blob/main/NOTICE.md"><strong>Сторонние компоненты</strong><code>NOTICE.md</code></a></li>
+          </ul>
+        </section>
       </div>
     </section>
 
@@ -238,7 +298,7 @@ curl -fsS -o /dev/null -w '%{http_code}\n' \
       <a href="https://github.com/y0rence/Timora-public/blob/main/docs/API.md">API</a>
       <a href="https://github.com/y0rence/Timora-public/blob/main/docs/PARSERS.md">Парсеры</a>
       <a href="https://github.com/y0rence/Timora-public/tree/main/docs/security">Безопасность</a>
-      <a href="https://github.com/y0rence/Timora-public/blob/main/LICENSE.md">Условия распространения</a>
+      <a href="https://github.com/y0rence/Timora-public/blob/main/LICENSE.md">Условия использования</a>
       <a href="https://mytimora.ru">Сайт проекта</a>
     </nav>
   </footer>

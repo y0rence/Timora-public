@@ -2,7 +2,7 @@
 <h1 align="center">Timora для Android</h1>
 <p align="center">Нативный клиент на Kotlin и Jetpack Compose.</p>
 <p align="center"><a href="../../docs/showcase/images/android-schedule.png"><img src="../../docs/showcase/images/android-schedule.png" width="225" alt="Расписание занятий Timora для Android"></a></p>
-<p align="center"><a href="../../README.md">Все компоненты</a> · <a href="../../docs/SELF_HOSTING.md">Развёртывание</a> · <a href="../../docs/API.md">API</a></p>
+<p align="center"><a href="../../README.md">Все компоненты</a> · <a href="../../docs/README.md">Документация</a> · <a href="../../docs/SELF_HOSTING.md">Развёртывание</a> · <a href="../../docs/API.md">API</a></p>
 
 ## Код и запуск
 

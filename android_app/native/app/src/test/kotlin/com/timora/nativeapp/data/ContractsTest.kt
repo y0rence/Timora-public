@@ -75,6 +75,24 @@ class ContractsTest {
             assertEquals(3, server.requestCount)
         } finally { server.shutdown() }
     }
+    @Test fun certificateOrderRequiresConfirmedKindAmountAndStatus() = runBlocking {
+        val server = MockWebServer()
+        try {
+            val store = MemoryStore().apply { put("device.id", "device"); put("device.token", "token") }
+            val transport = HttpTransport(server.url("/").toString())
+            val api = TimoraApi(DeviceSession(store, transport), transport)
+            val ok = """{"ok":true,"items":[{"id":"1","text":"По месту требования","amount":"2","stage":"submitted"}]}"""
+            for (reply in listOf("""{"ok":true,"items":[]}""", ok.replace("submitted", "rejected"),
+                    ok.replace("2", "1"), ok.replace("true", "false"), ok.replace("По месту требования", "История приказов"))) {
+                server.enqueue(MockResponse().setBody(reply))
+                try { api.orderCertificate("По месту требования", 2, "student", "pass"); fail("Unconfirmed order") }
+                catch (_: ApiException) {}
+            }
+            server.enqueue(MockResponse().setBody(ok))
+            assertEquals("1", api.orderCertificate("По месту требования", 2, "student", "pass").single().id)
+            assertEquals(6, server.requestCount)
+        } finally { server.shutdown() }
+    }
     @Test fun certificatesSendOnlyExplicitStudentCredentials() = runBlocking {
         val server = MockWebServer()
         try {

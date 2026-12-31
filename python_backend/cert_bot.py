@@ -234,7 +234,7 @@ async def _place(platform: str, chat_id: int, found: dict[str, Any], kind: str, 
         return
     await asyncio.to_thread(_remember, found["id"], items)
     await send(chat_id, f"✅ Заявка отправлена: «{html.escape(kind)}», {amount} шт.\n"
-                        "Как только справка будет готова, я напишу. Статусы — кнопка «мои справки».", home)
+                        "Проверить статус можно по кнопке «Мои справки».", home)
 
 
 async def _mine(platform: str, chat_id: int, found: dict[str, Any], send: Send, go: Callable[..., Awaitable[None]],

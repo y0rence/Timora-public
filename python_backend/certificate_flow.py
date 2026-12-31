@@ -1,4 +1,4 @@
-"""Общие статусы справок и журнал отправки заявок НГМУ."""
+"""Общие статусы справок и журнал отправки заявок СибГУТИ и НГМУ."""
 from collections import Counter
 from contextlib import closing
 import hashlib
@@ -15,11 +15,11 @@ def stage(status: str) -> str:
     text = (status or "").casefold().replace("ё", "е")
     if any(word in text for word in ("отклон", "отказ", "отмен", "аннулир")):
         return "rejected"
-    if re.search(r"\bне\s+(?:готов|выдан|получен|подписан|исполнен)", text):
+    if re.search(r"\bне\s+(?:готов|выдан|получен|подписан|исполнен|выполнен)", text):
         return "processing"
     if any(word in text for word in ("выдан", "получен", "вручен", "закрыт")):
         return "issued"
-    if re.search(r"\b(?:готов|подписан|исполнен)[аоы]?\b", text):
+    if re.search(r"\b(?:готов|подписан|исполнен|выполнен)[аоы]?\b", text):
         return "ready"
     if any(word in text for word in ("работ", "обработ", "рассмотр", "готовит", "подготов", "оформл", "подпис", "исполнени")):
         return "processing"
@@ -62,9 +62,16 @@ class OrderBusy(Exception):
 class OrderJournal:
     """SQLite координирует процессы, использующие одну базу Timora."""
 
-    def __init__(self, path: str, login: str):
+    def __init__(self, path: str, login: str, institution: str = "ngmu"):
         self.path = path
-        self.account = field_crypto.blind(login, "ngmu-certificate-order")
+        self.institution = institution
+        self.account = field_crypto.blind(login, f"{institution}-certificate-order")
+
+    def history(self, orders):
+        if self.institution != "sibsutis":
+            return orders
+        # У СибГУТИ task_id пропадает вместе с кнопкой отмены.
+        return [dict(item, task_id=None) for item in orders if str(item.get("amount") or "").strip()]
 
     def _connect(self):
         db = sqlite_db.connect(self.path, timeout=5, row=False)
@@ -114,6 +121,6 @@ class OrderJournal:
                                   "WHERE account=? AND state='sending' AND expires>?",
                                   (self.account, time.time())).fetchall()
         for kind, amount, token, saved in attempts:
-            found = new_order(json.loads(saved), orders, kind, amount)
+            found = new_order(json.loads(saved), self.history(orders), kind, amount)
             if found:
                 self.complete(token, "rejected" if stage(found.get("status", "")) == "rejected" else "confirmed")

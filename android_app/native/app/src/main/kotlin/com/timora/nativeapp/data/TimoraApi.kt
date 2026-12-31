@@ -102,9 +102,16 @@ class TimoraApi(val session: DeviceSession, private val transport: HttpTransport
             ?.let { transport.baseUrl.trimEnd('/') + it }
 
     /** Заказ справки: сервер отвечает обновлённым списком заявок. Повтор того же вида за 3 минуты сервер отклонит (409). */
-    suspend fun orderCertificate(text: String, amount: Int, login: String, password: String, institution: String = AcademicInstitution.SIBSUTIS) =
-        request("api/certificates", json("text" to text, "amount" to amount, "login" to login, "password" to password,
-            "institution" to institution), timeout = 110, readOnly = false).objects("items").map(CertificateRequest::from)
+    suspend fun orderCertificate(text: String, amount: Int, login: String, password: String,
+                                 institution: String = AcademicInstitution.SIBSUTIS, previous: Set<String> = emptySet()): List<CertificateRequest> {
+        val response = request("api/certificates", json("text" to text, "amount" to amount, "login" to login,
+            "password" to password, "institution" to institution), timeout = 110, readOnly = false)
+        val items = response.objects("items").map(CertificateRequest::from)
+        if (!response.optBoolean("ok") || items.none { it.id.isNotBlank() && it.id !in previous && it.text.trim().equals(text.trim(), true)
+                && it.amount.trim().toIntOrNull() == amount && it.stage != CertificateStage.REJECTED })
+            throw ApiException("Вуз пока не подтвердил заказ. Обновите «Мои справки» перед повтором.")
+        return items
+    }
     suspend fun report(text: String) = request("api/report", json("text" to text), readOnly = false).optBoolean("ok")
     private fun socialPath(provider: AuthProvider): String = when (provider) { AuthProvider.TELEGRAM -> "telegram"; AuthProvider.VK -> "vk"; else -> error("EIOS is not a social provider") }
     /** Обмен кода VK ID: сервер получает профиль и сразу привязывает ВКонтакте к этому устройству. */

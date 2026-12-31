@@ -1169,7 +1169,9 @@ class TimoraViewModel @JvmOverloads constructor(
         return result
     }
 
+    private var certificateRevision = 0L
     fun loadCertificates() = launch("certificates", replace = true) {
+        val revision = certificateRevision
         requireEios()
         val institution = mutable.value.institution
         val version = contextVersion; val login = eiosLogin; val password = eiosPassword
@@ -1178,7 +1180,9 @@ class TimoraViewModel @JvmOverloads constructor(
             val items = async { api.certificates(login, password, institution = institution) }
             types.await() to items.await()
         }
-        if (version == contextVersion) { mutable.update { it.copy(certificateTypes = types, certificates = items) }; cacheCertificates(items) }
+        if (version != contextVersion) return@launch
+        mutable.update { it.copy(certificateTypes = types, certificates = if (revision == certificateRevision) items else it.certificates) }
+        if (revision == certificateRevision) cacheCertificates(items)
     }
     /** Список заявок на справки для виджета «Справки»: он читает только зашифрованный кэш и сам в сеть не ходит. */
     private suspend fun cacheCertificates(items: List<CertificateRequest>) {
@@ -1195,16 +1199,19 @@ class TimoraViewModel @JvmOverloads constructor(
         requireEios()
         if (text.isBlank()) throw ApiException("Выберите тип справки")
         val version = contextVersion
-        val items = api.orderCertificate(text.trim(), amount, eiosLogin, eiosPassword, mutable.value.institution)
+        val previous = mutable.value.certificates.mapTo(mutableSetOf()) { it.id }
+        val items = api.orderCertificate(text.trim(), amount, eiosLogin, eiosPassword, mutable.value.institution, previous)
         if (version != contextVersion) return@launch
+        certificateRevision++
         mutable.update { it.copy(certificates = items, notice = "Заявка на справку отправлена") }
         cacheCertificates(items)
     }
     fun refreshCertificates() = launch("certificates", replace = true) {
+        val revision = certificateRevision
         requireEios()
         val version = contextVersion
         val items = api.certificates(eiosLogin, eiosPassword, force = true, institution = mutable.value.institution)
-        if (version == contextVersion) { mutable.update { it.copy(certificates = items) }; cacheCertificates(items) }
+        if (version == contextVersion && revision == certificateRevision) { mutable.update { it.copy(certificates = items) }; cacheCertificates(items) }
     }
     fun report(text: String) = launch("report") {
         if (text.isBlank()) throw ApiException("Опишите проблему")

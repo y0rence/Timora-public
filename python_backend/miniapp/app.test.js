@@ -2038,3 +2038,31 @@ test("the two grade toggles are independent", async () => {
   assert.equal(a.run("settings.gradePush"), true);
   assert.equal(a.run("settings.gradeNotify"), false);            // сообщение бота не поехало за пушем
 });
+
+test("certificates: old, rejected or missing rows never confirm a new order", async () => {
+  for (const items of [[], [{ id:"old" }], [{ id:"new", stage:"rejected" }], [{ id:"new", amount:"2" }]]) {
+    const a = app(async () => json({ ok:true, items:items.map(i => ({ text:"История приказов", amount:"1", ...i })) }));
+    a.run('certs.selected = "История приказов"; certs.items = [{id:"old",text:certs.selected}]; certs.loaded=true;');
+    await a.run("orderCertificate()");
+    assert.match(a.run("certs.error"), /не подтверждена/);
+    assert.equal(a.run("certs.open"), "");
+    assert.equal(a.run("certs.busy"), false);
+    assert.equal(a.run("certs.items[0].id"), "old");
+  }
+});
+
+test("certificates: uncertain response refreshes history without resubmitting", async () => {
+  const calls = [];
+  const a = app(async (url, options) => {
+    calls.push([url.split("/").pop(), JSON.parse(options.body).force]);
+    if (url.endsWith("/order")) return new Response(JSON.stringify({
+      code:"eios_certificate_unconfirmed", detail:"Обновите историю"
+    }), { status:409 });
+    return json({items:[{id:"9",text:"История приказов",amount:"1",stage:"submitted"}]});
+  });
+  a.run('certs.selected = "История приказов"');
+  await a.run("Promise.all([orderCertificate(),orderCertificate()])");
+  await a.run("certs.loading");
+  assert.equal(a.run("certs.items[0].id"), "9");
+  assert.deepEqual(calls, [["order", undefined], ["certificates", true]]);
+});

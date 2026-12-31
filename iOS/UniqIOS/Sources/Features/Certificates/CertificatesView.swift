@@ -41,7 +41,7 @@ struct CertificatesView: View {
                 TimoraSectionTitle(title: "Какая справка нужна")
                     .padding(.top, Timora.Spacing.xl)
                     .padding(.bottom, Timora.Spacing.m)
-                typesSection
+                typesSection.disabled(isSending)
 
                 historySection
                     .padding(.top, Timora.Spacing.xxxl)
@@ -83,7 +83,7 @@ struct CertificatesView: View {
                             .lineLimit(1)
                     }
                     Spacer(minLength: Timora.Spacing.s)
-                    amountStepper
+                    amountStepper.disabled(isSending)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -249,53 +249,29 @@ struct CertificatesView: View {
     }
 
     private func submit() {
-        // Флаг ставим синхронно до Task: между нажатием кнопки и первым шагом заказа
-        // повторное нажатие уже невозможно (IOS-093).
-        guard let selected, !isSending else { return }
-        isSending = true
-        let type = selected
-        Task {
-            await Self.orderSequence(
-                canStart: { !isSending },
-                order: { await store.createCertificate(type: type.title, amount: amount) },
-                setSending: { isSending = $0 },
-                successHaptic: { UINotificationFeedbackGenerator().notificationOccurred(.success) },
-                startCelebration: { withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { celebrates = true } },
-                endCelebration: { withAnimation(.easeOut(duration: 0.25)) { celebrates = false } },
-                resetSelection: { self.selected = nil; amount = 1 },
-                showCreated: { created = $0 },
-                sleep: { try? await Task.sleep(for: $0) }
-            )
+        guard let selected else { return }
+        let copies = amount
+        Self.startOrder(sending: $isSending) {
+            guard let request = await store.createCertificate(type: selected.title, amount: copies) else { return }
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { celebrates = true }
+            try? await Task.sleep(for: .milliseconds(1100))
+            withAnimation(.easeOut(duration: 0.25)) { celebrates = false }
+            self.selected = nil
+            amount = 1
+            created = request
         }
     }
 
-    /// Последовательность заказа от нажатия кнопки до перехода на экран заявки (IOS-093).
-    /// `setSending(false)` выполняется самым последним: пока экран подтверждения не отработал
-    /// (гаптика, оверлей «отправлено», пауза, переход к заявке), кнопка остаётся заблокированной
-    /// и повторная заявка невозможна. Раньше флаг снимался сразу после ответа сети, и во время
-    /// праздничной паузы можно было отправить вторую заявку.
-    @MainActor
-    static func orderSequence(
-        canStart: () -> Bool,
-        order: () async -> CertificateRequest?,
-        setSending: (Bool) -> Void,
-        successHaptic: () -> Void,
-        startCelebration: () -> Void,
-        endCelebration: () -> Void,
-        resetSelection: () -> Void,
-        showCreated: (CertificateRequest) -> Void,
-        sleep: (Duration) async throws -> Void
-    ) async {
-        guard canStart() else { return }
-        setSending(true)
-        defer { setSending(false) }
-        guard let request = await order() else { return }
-        successHaptic()
-        startCelebration()
-        try? await sleep(.milliseconds(1100))
-        endCelebration()
-        resetSelection()
-        showCreated(request)
+    // Занимаем кнопку до запуска задачи и освобождаем после перехода или ошибки.
+    @MainActor @discardableResult
+    static func startOrder(sending: Binding<Bool>, operation: @escaping @MainActor () async -> Void) -> Task<Void, Never>? {
+        guard !sending.wrappedValue else { return nil }
+        sending.wrappedValue = true
+        return Task { @MainActor in
+            defer { sending.wrappedValue = false }
+            await operation()
+        }
     }
 }
 

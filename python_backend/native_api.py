@@ -3727,6 +3727,12 @@ async def _eios_error_answer(_request: Request, error: EiosAnswer) -> JSONRespon
 
 
 def _eios_http_error(e: Exception) -> HTTPException:
+    if isinstance(e, eios_client.CertificateFormError):
+        return EiosAnswer(409, str(e), "eios_certificate_form")
+    if isinstance(e, eios_client.CertificateRejected):
+        return EiosAnswer(409, str(e), "eios_certificate_rejected")
+    if isinstance(e, eios_client._SubmissionError):
+        return EiosAnswer(409, str(e), "eios_certificate_unconfirmed")
     if isinstance(e, eios_client.EiosThrottled):
         # Слишком много неверных входов — не «неверный пароль» (401 просит переспросить пароль) и не сбой: ждём.
         # Мини-апп на 401 показывает «сеанс истёк», на 429 — наш текст.
@@ -4078,11 +4084,16 @@ async def certificate_orders(login: str, password: str, force: bool = False,
     except (eios_client.EiosError, ngmu_certificates.NgmuCertError) as error:
         # Do not turn an upstream failure into a successful, apparently empty history.
         raise _eios_http_error(error)
-    if backend is ngmu_certificates and DB_PATH:
+    if DB_PATH:
         try:
-            await asyncio.to_thread(certificate_flow.OrderJournal(DB_PATH, login).reconcile, orders)
+            journal = certificate_flow.OrderJournal(DB_PATH, login, institution.strip().lower())
+            await asyncio.to_thread(journal.reconcile, orders)
         except sqlite3.Error:
-            log.warning("ngmu orders: could not reconcile history")
+            log.warning("certificate orders: could not reconcile history")
+    # Запрос истории мог начаться до подтверждения нового заказа.
+    current = _CERT_CACHE.get(key)
+    if current is not None and current is not hit:
+        return current[1]
     items = _certificate_items(orders)
     _remember_certificates(key, items)
     return items
@@ -4135,6 +4146,58 @@ async def _order_ngmu(login: str, password: str, kind: str, amount: int) -> list
     return items
 
 
+async def _order_sibsutis(login: str, password: str, kind: str, amount: int) -> dict:
+    journal = certificate_flow.OrderJournal(DB_PATH, login, "sibsutis")
+    key = _cert_key(login, password, "sibsutis")
+    token = None
+    outcome = "unknown"
+    before = None
+
+    async def record_submission(orders):
+        nonlocal before
+        await asyncio.to_thread(journal.sending, token, certificate_flow.baseline(journal.history(orders), kind, amount))
+        before = orders
+        _CERT_CACHE.pop(key, None)
+
+    try:
+        token = await asyncio.to_thread(journal.reserve, kind, amount)
+        try:
+            result = await eios_client.order(login, password, kind, amount, on_submit=record_submission)
+        except eios_client._SubmissionError as error:
+            # При потере ответа проверяем историю в новой сессии. POST не повторяем.
+            if before is None:
+                raise
+            try:
+                async with asyncio.timeout(15):
+                    orders = await eios_client.list_orders(login, password)
+            except (TimeoutError, eios_client.EiosError):
+                raise error from None
+            found = eios_client._new_certificate(before, orders, kind, amount)
+            if not found:
+                raise
+            if certificate_flow.stage(found.get("status")) == "rejected":
+                raise eios_client.CertificateRejected("СибГУТИ отклонил заявку. Проверьте «Мои справки».")
+            result = {"ok": True, "orders": orders}
+        outcome = "confirmed"
+        return result
+    except eios_client.CertificateRejected:
+        outcome = "rejected"
+        raise
+    except certificate_flow.OrderBusy:
+        raise EiosAnswer(409, "Эту справку уже пытались заказать. Обновите «Мои справки» перед повтором.",
+                         "eios_certificate_pending")
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="Не удалось проверить предыдущий заказ. Обновите историю справок.")
+    finally:
+        if token:
+            try:
+                await asyncio.to_thread(journal.complete, token, outcome)
+            except sqlite3.Error:
+                log.warning("sibsutis orders: could not finish attempt")
+        if before is not None:
+            _CERT_CACHE.pop(key, None)
+
+
 async def order_certificate(login: str, password: str, text: str, amount: int = 1,
                             institution: str = institutions.DEFAULT_INSTITUTION) -> list[CertificateRequest]:
     """Заказ справки; ответ — свежая история заявок вуза (новая уже в ней)."""
@@ -4158,12 +4221,18 @@ async def order_certificate(login: str, password: str, text: str, amount: int = 
             _CERT_RECENT.pop(stale, None)
         repeat_key = (account, institution.strip().lower(), kind)
         if repeat_key in _CERT_RECENT:
-            raise HTTPException(status_code=409, detail="Такую справку вы только что заказали — она уже в списке заявок. "
+            raise HTTPException(status_code=409, detail="Эту справку уже отправляли. Проверьте «Мои справки». "
                                                         "Повторить можно через пару минут.")
         try:
-            result = await backend.order(login, password, kind, amount)
+            if DB_PATH:
+                result = await _order_sibsutis(login, password, kind, amount)
+            else:
+                result = await backend.order(login, password, kind, amount)
         except eios_client.EiosError as error:
-            log.warning("certificate order failed: %r", error)
+            if isinstance(error, eios_client._SubmissionError) and not DB_PATH:
+                _CERT_RECENT[repeat_key] = time.time()
+                _CERT_CACHE.pop(_cert_key(login, password, institution), None)
+            log.warning("certificate order failed: %s", type(error).__name__)
             raise _eios_http_error(error)
         _CERT_RECENT[repeat_key] = time.time()
     if len(_CERT_LOCKS) > 5000:          # свободные замки убираем, занятые — никогда

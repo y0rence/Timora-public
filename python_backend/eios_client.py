@@ -104,6 +104,14 @@ def note_login_success(email: str) -> None:
     _FAILED_LOGINS.pop(_login_key(email), None)
 
 
+class CertificateFormError(EiosError):
+    """Безопасное для студента сообщение о недоступной форме."""
+
+
+class CertificateRejected(EiosError):
+    """В истории появилась отклонённая заявка."""
+
+
 class _SubmissionError(EiosError):
     """POST мог выполниться; повторять заявку автоматически нельзя."""
 
@@ -201,16 +209,15 @@ _RETRIES = 2
 _RETRY_PAUSE = 1.2
 
 
-async def _run_with_session(operation, *, readonly: bool = False):
-    """`readonly=True` — операция ничего не меняет на сайте (только GET после входа), и её можно
-    повторить целиком при сбое связи. Для остальных (заявка, отмена) повторяем только при смене прокси."""
+async def _run_with_session(operation, *, readonly: bool = False, submitted=None):
+    """Чтение и подготовку заявки можно повторить до первой отправки."""
     # Выпавший прокси пропускаем, пока есть живой (PROXY_COOLDOWN): запрос не ждёт его таймаута.
     proxies = _without_paused(_proxies())
     if not proxies:
         raise EiosError("ЭИОС временно недоступен")
     last = None
     # Запасной прокси уже даёт вторую попытку; повторяем сами только когда он один.
-    attempts = _RETRIES if readonly and len(proxies) == 1 else 1
+    attempts = _RETRIES if (readonly or submitted is not None) and len(proxies) == 1 else 1
     try:
         async with asyncio.timeout(_TOTAL_TIMEOUT * attempts):
             for attempt in range(attempts):
@@ -219,9 +226,11 @@ async def _run_with_session(operation, *, readonly: bool = False):
                     try:
                         async with _new_session() as session:
                             return await operation(session)
-                    except (EiosAuthError, _SubmissionError):
+                    except (EiosAuthError, _SubmissionError, CertificateFormError, CertificateRejected):
                         raise
                     except EiosError as error:
+                        if submitted and submitted():
+                            raise
                         last = error
                         _pause_proxy(proxy, error.__cause__)
                         # Причина — в журнале сервера (без адресов и учётных данных): по ней видно,
@@ -273,9 +282,7 @@ def _auth_state(html_text: str) -> tuple[bool, bool]:
         return _is_login_page(html_text), _is_logged_in(html_text)
     soup = BeautifulSoup(html_text, "html.parser")
     login_page = bool(soup.find("input", attrs={"name": re.compile(r"^USER_PASSWORD$", re.I)}))
-    select = soup.find("select", attrs={"name": "RecordBook"})
-    option = select and (select.find("option", selected=True) or select.find("option"))
-    logged_in = bool(option and option.get("value")) or any(
+    logged_in = bool(_book(soup)[0]) or any(
         re.search(r"(?:[?&])logout=yes(?:&|$)", link["href"], re.I) for link in soup.find_all("a", href=True))
     return login_page, logged_in
 
@@ -336,15 +343,25 @@ async def _login(session, email: str, password: str):
 
 
 # ---------- справки ----------
+def _book(soup):
+    select = soup.find("select", attrs={"name": "RecordBook"})
+    if select:
+        options = [opt for opt in select.find_all("option")
+                   if opt.get("value", "").strip() and not opt.has_attr("disabled")]
+        option = next((opt for opt in options if opt.has_attr("selected")), None)
+        if option is None and len(options) == 1:
+            option = options[0]
+        if option:
+            return option["value"].strip(), option.get_text(strip=True)
+    hidden = soup.select_one('input[type="hidden"][name="RecordBook"][value]')
+    if hidden and not select:
+        return hidden["value"].strip(), ""
+    return None, None
+
+
 def _record_book_id(html_text: str):
     if _HAVE_BS4:
-        soup = BeautifulSoup(html_text, "html.parser")
-        sel = soup.find("select", attrs={"name": "RecordBook"})
-        if sel:
-            opt = sel.find("option", selected=True) or sel.find("option")
-            if opt and opt.get("value"):
-                return opt.get("value").strip(), opt.get_text(strip=True)
-        return None, None
+        return _book(BeautifulSoup(html_text, "html.parser"))
     m = re.search(r'name="RecordBook".*?<option[^>]*value="([^"]+)"[^>]*>([^<]*)', html_text, re.S | re.I)
     return (m.group(1).strip(), m.group(2).strip()) if m else (None, None)
 
@@ -354,10 +371,10 @@ def _record_book_id(html_text: str):
 # заявки вовсе: «до» и «после» заказа было 0, и каждый заказ объявлялся непринятым (аудит 14.11.2026).
 _ORDER_COLUMNS = {
     "type": ("тип справки", "вид справки"),
-    "amount": ("количеств",),
+    "amount": ("количеств", "кол-во"),
     "created": ("создан",),
     "updated": ("изменен", "изменён"),
-    "status": ("статус",),
+    "status": ("статус", "состояние"),
 }
 _TASK_ID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|\d{3,}")
 
@@ -458,56 +475,38 @@ async def _all_orders(session, first_page: str) -> list:
     return orders
 
 
-def _order_key(item: dict) -> tuple:
-    """Заявку опознаём по виду, количеству и дате создания: id ЭИОС отдаёт не всегда."""
-    return (item.get("type", ""), item.get("amount", ""), item.get("created", ""), item.get("task_id") or "")
+def _normalized_label(value):
+    return " ".join(str(value or "").replace("ё", "е").casefold().split())
+
+
+def _new_certificate(before, after, type_text, amount):
+    # Кнопка отмены с task_id может исчезнуть при смене статуса старой заявки.
+    def matches(item):
+        return (_normalized_label(item.get("type")) == _normalized_label(type_text)
+                and str(item.get("amount", "")).strip() == str(amount))
+
+    def key(item):
+        return " ".join(str(item.get("created") or "").split())
+
+    previous = Counter(key(item) for item in before if matches(item))
+    for item in after:
+        if matches(item):
+            stamp = key(item)
+            if previous[stamp]:
+                previous[stamp] -= 1
+            else:
+                return item
+    return None
 
 
 def _order_added(before: list, after: list, type_text: str, amount: int = 1) -> bool:
-    """Появилась ли новая заявка нужного вида. Считаем и повторы: вторая такая же заявка в тот же день
-    (тот же вид, число и дата) раньше не опознавалась как новая, и заказ считался непринятым."""
-    wanted = " ".join(type_text.casefold().split()), str(amount)
-
-    def matches(order):
-        kind, quantity, *_ = _order_key(order)
-        return (" ".join(str(kind).casefold().split()), str(quantity).strip()) == wanted
-
-    was = Counter(_order_key(item) for item in before if matches(item))
-    now = Counter(_order_key(item) for item in after if matches(item))
-    return any(count > was[key] for key, count in now.items())
-
-
-_FINAL_STATUS = re.compile(r"готов|выдан|отклон|отмен|исполн", re.I)
+    return _new_certificate(before, after, type_text, amount) is not None
 
 
 def _pending_same_type(before: list, type_text: str) -> bool:
-    """Есть ли уже необработанная заявка такого же вида (ЭИОС новую в этом случае может молча не принять)."""
-    return any(item.get("type", "") == type_text and not _FINAL_STATUS.search(item.get("status", "") or "") for item in before)
-
-
-def _page_note(html_text: str) -> str:
-    """Короткая выдержка из сообщений на странице ЭИОС — для журнала: почему заказ не прошёл."""
-    if not _HAVE_BS4:
-        return ""
-    soup = BeautifulSoup(html_text, "html.parser")
-    notes = []
-    for node in soup.select(".alert, .alert-danger, .alert-warning, .alert-info, .error, .errortext, .notetext, .text-danger, .message"):
-        text = re.sub(r"\s+", " ", node.get_text(" ", strip=True)).strip()
-        if 3 < len(text) < 240 and text not in notes:
-            notes.append(text)
-    return " | ".join(notes)[:300]
-
-
-def _order_error_text(html_text: str) -> str:
-    """Текст ошибки со страницы ЭИОС, если он там есть."""
-    if not _HAVE_BS4:
-        return ""
-    soup = BeautifulSoup(html_text, "html.parser")
-    for node in soup.select(".alert-danger, .alert-error, .alert-warning, .errortext, .error, .text-danger"):
-        text = re.sub(r"\s+", " ", node.get_text(" ", strip=True)).strip()
-        if 3 < len(text) < 200:
-            return text
-    return ""
+    from certificate_flow import stage
+    return any(_normalized_label(item.get("type")) == _normalized_label(type_text)
+               and stage(item.get("status")) in ("submitted", "processing") for item in before)
 
 
 async def _authed_cert_page(session, email, password):
@@ -522,7 +521,7 @@ async def _authed_cert_page(session, email, password):
     if not rb_id:
         if _login_error(html_text) or await _needs_login(html_text):
             raise EiosAuthError("Неверный логин или пароль ЭИОС")
-        raise EiosError("Не найдена активная зачётная книга ЭИОС")
+        raise CertificateFormError("ЭИОС не показал активную зачётку. Проверьте доступ к заказу справок на сайте СибГУТИ.")
     return html_text
 
 
@@ -829,58 +828,103 @@ def _order_form(type_text: str, amount: int, record_book: str) -> list[tuple[str
             + [("time[]", "")] * TIME_FIELDS + [("field", "")])
 
 
-async def order(email: str, password: str, type_text: str, amount: int = 1) -> dict:
-    if not available():
-        raise EiosError("ЭИОС временно недоступен")
-    type_text = (type_text or "").strip()
-    if type_text not in CERT_TYPES:
-        raise EiosError("Неизвестный вид справки")
-    try:
-        amount = max(1, min(MAX_AMOUNT, int(amount)))
-    except (TypeError, ValueError):
-        amount = 1
-    async def run(s):
-        html_text = await _authed_cert_page(s, email, password)
-        rb_id, _ = await _off(_record_book_id, html_text)
-        if not rb_id:
-            raise EiosError("Не найдена зачётка в ЭИОС (нет активной записи студента)")
-        # Список заявок ДО отправки — со ВСЕХ страниц: только сравнение с ним доказывает, что заказ прошёл.
-        before = await _all_orders(s, html_text)
-        form = _order_form(type_text, amount, rb_id)
-        try:
-            after_html = await _post(s, CERT_URL, form)
-        except EiosError as error:
-            raise _SubmissionError("Не удалось подтвердить заказ справки") from error
-        except aiohttp.ClientError as e:
-            raise EiosError(f"Не удалось отправить заказ: {e}") from e
-        login_page, _ = await _off(_auth_state, after_html)
-        if login_page:
-            raise EiosAuthError("Сессия истекла, попробуйте снова")
+def _certificate_form(page, kind, amount, book):
+    fields = _order_form(kind, amount, book)
+    if not _HAVE_BS4:
+        return fields
+    soup = BeautifulSoup(page, "html.parser")
+    book_field = soup.find(["select", "input"], attrs={"name": "RecordBook"})
+    form = book_field and book_field.find_parent("form")
+    if not form:
+        return fields
+    for index, name, label in ((0, "typeOf", kind), (1, "amount", str(amount))):
+        select = form.find("select", attrs={"name": name})
+        if not select:
+            continue
+        option = next((opt for opt in select.find_all("option") if not opt.has_attr("disabled")
+                       and _normalized_label(label) in (_normalized_label(opt.get("value")),
+                                                        _normalized_label(opt.get_text(" ", strip=True)))), None)
+        if option is None:
+            raise CertificateFormError("Этот вид справки или количество экземпляров сейчас недоступны в ЭИОС.")
+        fields[index] = (name, option.get("value") or option.get_text(" ", strip=True))
+    for node in form.select('input[type="hidden"][name]'):
+        if node["name"].casefold() in ("sessid", "csrf", "csrf_token", "_token"):
+            fields.append((node["name"], node.get("value", "")))
+    submit = form.find(["input", "button"], attrs={"name": "field"})
+    if submit:
+        fields[3 + TIME_FIELDS] = ("field", submit.get("value", ""))
+    return fields
 
-        # Ответ на POST — первая страница списка, а новая заявка ложится на последнюю: перечитываем все страницы.
+
+async def order(email: str, password: str, type_text: str, amount: int = 1, *, on_submit=None) -> dict:
+    from certificate_flow import stage
+    type_text = (type_text or "").strip()
+    if type_text not in CERT_TYPES or type(amount) is not int or not 1 <= amount <= MAX_AMOUNT:
+        raise CertificateFormError("Проверьте вид справки и количество экземпляров.")
+    submitted = False
+    before = []
+    unknown = "ЭИОС пока не подтвердил заказ. Обновите «Мои справки» перед повторной отправкой."
+
+    def confirmed(orders):
+        found = _new_certificate(before, orders, type_text, amount)
+        if not found:
+            return False
+        if stage(found.get("status")) == "rejected":
+            raise CertificateRejected("СибГУТИ отклонил заявку. Проверьте статус в разделе «Мои справки».")
+        return True
+
+    async def run(s):
+        nonlocal submitted, before
+        if submitted:
+            raise _SubmissionError(unknown)
+        page = await _authed_cert_page(s, email, password)
+        book, _ = await _off(_record_book_id, page)
+        if not book:
+            raise CertificateFormError("Выберите активную зачётку на сайте СибГУТИ.")
+        before = await _all_orders(s, page)
+        form = await _off(_certificate_form, page, type_text, amount, book)
+        if on_submit:
+            await on_submit(before)
+        submitted = True
         try:
-            after = await _all_orders(s, await _get(s, CERT_URL))
-        except (EiosError, aiohttp.ClientError):
-            after = await _off(_parse_orders, after_html)
-        # ЭИОС на неудачный заказ отвечает той же страницей с кодом 200 и без явной
-        # ошибки. Раньше это считалось успехом, и студенту показывалось «Отправлено»,
-        # хотя заявки не было. Теперь успех — только реально появившаяся заявка.
-        if not _order_added(before, after, type_text, amount):
-            # Страница могла обновиться не сразу — перечитываем список ещё раз.
+            reply = await _post(s, CERT_URL, form)
+        except (EiosError, aiohttp.ClientError, TimeoutError) as error:
+            raise _SubmissionError(unknown) from error
+        # После отправки допустимо повторять только чтение истории.
+        for delay in (0, 0.8):
+            if delay:
+                await asyncio.sleep(delay)
             try:
-                after = await _all_orders(s, await _get(s, CERT_URL))
-            except (EiosError, aiohttp.ClientError):
-                pass
-        if not _order_added(before, after, type_text, amount):
-            detail = await _off(_order_error_text, after_html)
-            if not detail and _pending_same_type(before, type_text):
-                detail = ("ЭИОС не принял заказ: заявка такого вида у вас уже в работе. "
-                          "Дождитесь её готовности или закажите другую справку.")
-            log.warning("certificate order not added: type=%r before=%d after=%d page=%r",
-                        type_text, len(before), len(after), await _off(_page_note, after_html))
-            raise EiosError(detail or "ЭИОС не принял заказ справки. Попробуйте позже или закажите на сайте вуза.")
-        return {"ok": True, "orders": after}
-    return await _run_with_session(run)
+                page = await _get(s, CERT_URL)
+                if await _needs_login(page):
+                    break
+                orders = await _all_orders(s, page)
+            except (EiosError, aiohttp.ClientError, TimeoutError):
+                break
+            if confirmed(orders):
+                return {"ok": True, "orders": orders}
+        if not await _needs_login(reply):
+            try:
+                orders = await _all_orders(s, reply)
+            except (EiosError, aiohttp.ClientError, TimeoutError):
+                orders = []
+            if confirmed(orders):
+                return {"ok": True, "orders": orders}
+        if _pending_same_type(before, type_text):
+            raise _SubmissionError("Заявка такого вида уже была в работе. Проверьте раздел «Мои справки».")
+        raise _SubmissionError(unknown)
+
+    try:
+        async with asyncio.timeout(85):
+            return await _run_with_session(run, submitted=lambda: submitted)
+    except (CertificateRejected, CertificateFormError, _SubmissionError):
+        raise
+    except (EiosError, TimeoutError) as error:
+        if submitted:
+            raise _SubmissionError(unknown) from error
+        if isinstance(error, TimeoutError):
+            raise EiosError("Сайт СибГУТИ не ответил вовремя") from error
+        raise
 
 
 async def cancel(email: str, password: str, task_id: str) -> dict:

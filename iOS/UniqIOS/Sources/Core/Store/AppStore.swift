@@ -145,6 +145,7 @@ final class AppStore {
         // Виджет «Мои справки» видит то же, что и экран справок.
         didSet { if certificates != oldValue { publishCertificatesWidget() } }
     }
+    @ObservationIgnored private var certificatesRevision = 0
     var certificatesError: String?
     var certificateTypes: [CertificateType] = AppStore.defaultCertificateTypes
     var credentials = AppStore.loadCredentials()
@@ -1342,13 +1343,13 @@ final class AppStore {
 
             var fresh = try await api.createCertificate(type: type, amount: amount, credentials: requested)
             guard currentInstitution.id == institution, credentials == requested else { return nil }
-            if Self.newCertificate(in: fresh, previousIDs: before, type: type) == nil,
+            if Self.newCertificate(in: fresh, previousIDs: before, type: type, amount: amount) == nil,
                let reloaded = try? await api.certificates(credentials: requested, force: true), !reloaded.isEmpty {
                 fresh = reloaded
             }
             guard currentInstitution.id == institution, credentials == requested else { return nil }
-            if !fresh.isEmpty { certificates = fresh }
-            let created = Self.newCertificate(in: fresh, previousIDs: before, type: type)
+            if !fresh.isEmpty { certificatesRevision += 1; certificates = fresh }
+            let created = Self.newCertificate(in: fresh, previousIDs: before, type: type, amount: amount)
             certificatesError = created == nil ? "Пока не удалось подтвердить заказ. Обновите историю справок." : nil
             if let certificatesError { toast = certificatesError }
             return created
@@ -1361,10 +1362,11 @@ final class AppStore {
         }
     }
 
-    static func newCertificate(in requests: [CertificateRequest], previousIDs: Set<String>, type: String) -> CertificateRequest? {
+    static func newCertificate(in requests: [CertificateRequest], previousIDs: Set<String>, type: String, amount: Int? = nil) -> CertificateRequest? {
         let requestedType = type.trimmingCharacters(in: .whitespacesAndNewlines)
         return requests.first {
-            !$0.id.isEmpty && !previousIDs.contains($0.id)
+            !$0.id.isEmpty && !previousIDs.contains($0.id) && $0.stage != .rejected
+                && (amount == nil || Int($0.amount.trimmingCharacters(in: .whitespacesAndNewlines)) == amount)
                 && $0.text.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(requestedType) == .orderedSame
         }
     }
@@ -3178,18 +3180,21 @@ extension AppStore {
     func timoraLoadCertificates(force: Bool = false) async {
         let institution = currentInstitution.id
         let requested = credentials
+        let revision = certificatesRevision
         if certificates.isEmpty { certificatesState = .loading }
         async let types = api.certificateTypes()
         if isEIOSConnected {
             do {
                 let items = try await api.certificates(credentials: requested, force: force)
                 guard currentInstitution.id == institution, credentials == requested else { return }
-                certificates = items
-                certificatesError = nil
+                if revision == certificatesRevision {
+                    certificates = items
+                    certificatesError = nil
+                }
             } catch {
                 guard currentInstitution.id == institution, credentials == requested else { return }
                 // Сбой ЭИОС не стирает уже показанную историю — только сообщает о нём.
-                certificatesError = TimoraErrorText.describe(error)
+                if revision == certificatesRevision { certificatesError = TimoraErrorText.describe(error) }
             }
         }
         let loadedTypes = (try? await types) ?? certificateTypes

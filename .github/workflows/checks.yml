@@ -21,7 +21,7 @@ jobs:
           cache: pip
           cache-dependency-path: python_backend/requirements.txt
       - run: python -m pip install -r requirements.txt
-      - run: PYTHONPATH=tests:. python -m unittest test_istu_provider test_usue_provider test_sibsutis_facts test_schedule_digest test_fix_grade_push test_retakes test_retake_sessions test_semester_import test_ads_metrics
+      - run: PYTHONPATH=tests:. python -m unittest test_istu_provider test_usue_provider test_sibsutis_facts test_schedule_digest test_fix_grade_push test_retakes test_retake_sessions test_semester_import test_ads_metrics test_sibsutis_certificates
   miniapp:
     runs-on: ubuntu-latest
     defaults:

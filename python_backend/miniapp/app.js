@@ -1249,7 +1249,7 @@ function openCertificatesFromLink() {
 }
 
 function loadCertificates(force) {
-  if (certs.loading) return certs.loading;
+  if (certs.busy || certs.loading) return certs.loading;
   const context = certificatesContext;
   certs.loading = api("certificates", { force: !!force })
     .then(data => {
@@ -1315,7 +1315,7 @@ function renderCertificates() {
         <span aria-live="polite">${certs.amount}</span>
         <button type="button" data-cert-amount="1" ${certs.amount >= certs.maxAmount ? "disabled" : ""} aria-label="Больше">+</button>
       </div></div>` : ""}
-    ${types.length ? `<button type="button" id="cert-order" ${!selected || certs.busy ? "disabled" : ""}>${
+    ${types.length ? `<button type="button" id="cert-order" ${!selected || certs.busy || certs.loading ? "disabled" : ""}>${
       certs.busy ? "Отправляем в вуз…" : selected ? `Заказать · ${esc(selected)}` : "Выберите справку"}</button>` : ""}
     ${ngmu ? '<p><a href="https://ngmu.ru/login" target="_blank" rel="noopener noreferrer">Открыть личный кабинет НГМУ</a></p>' : ""}`);
 
@@ -1348,29 +1348,38 @@ function renderCertificates() {
 }
 
 async function orderCertificate() {
-  if (certs.busy || !certs.selected) return;
+  if (certs.busy || !certs.selected || certs.loading) return;
   const context = certificatesContext;
+  const type = certs.selected, amount = certs.amount;
   certs.busy = true;
   renderCertificates();
   try {
     const before = new Set(certs.items.map(i => i.id));
-    const data = await api("certificates/order", { type: certs.selected, amount: certs.amount });
+    const data = await api("certificates/order", { type, amount });
     if (context !== certificatesContext) return;
-    certs.items = Array.isArray(data.items) ? data.items : certs.items;
-    const fresh = certs.items.find(i => !before.has(i.id) && i.text === certs.selected) || certs.items.find(i => i.text === certs.selected);
-    certs.open = fresh?.id || "";
+    const items = Array.isArray(data.items) ? data.items : [];
+    const fresh = items.find(i => i.id && !before.has(i.id) && i.text === type &&
+      Number(i.amount || 1) === amount && i.stage !== "rejected");
+    if (!data.ok || !fresh) {
+      certs.error = "Новая заявка пока не подтверждена. Обновите историю перед повтором.";
+      toast(certs.error);
+      return;
+    }
+    certs.items = items;
+    certs.open = fresh.id;
     certs.selected = ""; certs.amount = 1; certs.error = "";
     haptic("medium");
     const done = document.getElementById("cert-done");
     if (done) { done.hidden = false; setTimeout(() => { done.hidden = true; }, 1400); }
   } catch (e) {
     if (context !== certificatesContext) return;
-    if (e.status) {
-      toast(e.message || "ЭИОС не принял заявку — попробуйте ещё раз");
+    if (e.status && e.status < 500 && !["eios_certificate_unconfirmed", "eios_certificate_pending",
+        "eios_certificate_rejected"].includes(e.code)) {
+      toast(e.message || "Проверьте историю справок.");
     } else {
       // Ответ не дошёл (сеть, долгий ЭИОС) — заявка могла уйти. Не предлагаем повторить
       // вслепую, а перечитываем список: повторный заказ сервер всё равно не пропустит.
-      toast("Ответ от ЭИОС не дошёл — проверяем, появилась ли заявка в списке");
+      toast(e.code?.startsWith("eios_certificate_") ? e.message : "Проверяем заявку в истории ЭИОС…");
       certs.selected = ""; certs.amount = 1;
       certs.busy = false;
       loadCertificates(true);
@@ -1387,6 +1396,7 @@ NESTED_SCREENS.certs.back = () => showTab("study");
 document.getElementById("certs-row")?.addEventListener("click", () => { haptic(); openCertificates(); });
 document.getElementById("certs-back")?.addEventListener("click", () => { haptic(); showTab("study"); });
 document.getElementById("screen-certs")?.addEventListener("click", event => {
+  if (certs.busy) return;
   const target = event.target;
   let el;
   if ((el = target.closest?.("[data-cert-type]"))) {

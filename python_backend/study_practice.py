@@ -266,7 +266,7 @@ async def _material(payload):
         try:
             extracted = await asyncio.to_thread(attachments.extract, {
                 "kind": "file", "name": "study.pdf", "mime": "application/pdf", "data": payload.pdf,
-            })
+            }, raise_pdf_busy=True)
         except attachments.PdfBusy:
             raise HTTPException(503, "Обработка PDF сейчас занята. Попробуйте через несколько секунд.",
                                 headers={"Retry-After": "5"}) from None

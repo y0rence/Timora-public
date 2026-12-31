@@ -133,7 +133,7 @@ def _ocr_text(raw: bytes) -> str:
         return ""
 
 
-def extract(attachment: dict[str, Any]) -> Optional[dict[str, str]]:
+def extract(attachment: dict[str, Any], *, raise_pdf_busy: bool = False) -> Optional[dict[str, str]]:
     """Из вложения → {'name', 'text', 'type'} или None, если тип не поддержан/пусто.
 
     type: 'image' | 'pdf' | 'docx' | 'text'. text — извлечённое содержимое.
@@ -152,7 +152,12 @@ def extract(attachment: dict[str, Any]) -> Optional[dict[str, str]]:
 
     # PDF
     if raw.startswith(PDF_MAGIC):
-        text = _pdf_text(raw)
+        try:
+            text = _pdf_text(raw)
+        except PdfBusy:
+            if raise_pdf_busy:
+                raise
+            return None
         return {"name": name, "text": text, "type": "pdf"} if text else None
 
     # DOCX (zip с word/)

@@ -55,3 +55,11 @@ class DocumentTextTests(unittest.TestCase):
         with zipfile.ZipFile(buffer, "w") as archive:
             archive.writestr("word/document.xml", document)
         self.assertEqual(attachments._docx_text(buffer.getvalue()), "Введение\nУскорение — производная скорости\nИтоги")
+
+
+    def test_busy_pdf_is_optional_for_existing_callers(self):
+        pdf = {"name": "sample.pdf", "data": b64(b"%PDF-1.7")}
+        with patch.object(attachments, "_pdf_text", side_effect=attachments.PdfBusy):
+            self.assertIsNone(attachments.extract(pdf))
+            with self.assertRaises(attachments.PdfBusy):
+                attachments.extract(pdf, raise_pdf_busy=True)

@@ -1131,11 +1131,11 @@ async def _digest_card(chat_id: int, user_id: int, institution: str, group: str)
     hour = schedule_digest.SEND_HOUR
     if current.get("enabled"):
         where = current.get("group") or group
-        text = (f"🔔 <b>Утренняя рассылка включена</b>\nКаждое утро в {hour}:00, когда есть пары, "
+        text = (f"🔔 <b>Утренняя рассылка включена</b>\nКаждое утро в {hour}:00 по Новосибирску, когда есть пары, "
                 f"пришлю расписание группы {html.escape(where)}.")
         button = {"text": "🔕 Выключить", "callback_data": "digest_off"}
     else:
-        text = (f"🔕 <b>Утренняя рассылка выключена</b>\nВключите — и каждое утро в {hour}:00, когда есть пары, "
+        text = (f"🔕 <b>Утренняя рассылка выключена</b>\nВключите — и каждое утро в {hour}:00 по Новосибирску, когда есть пары, "
                 "я пришлю время, предмет и аудиторию. В дни без пар сообщений не будет.")
         button = {"text": "🔔 Включить", "callback_data": "kb_digest_on"}
     await telegram_link.send_message(chat_id, text, keyboard=[[button]])
@@ -1164,7 +1164,7 @@ async def handle_callback(callback: dict[str, Any]) -> bool:
         return True
     await asyncio.to_thread(schedule_digest.save, "telegram", user_id, True, institution, group)
     await telegram_link.answer_callback(callback.get("id", ""), "Рассылка включена")
-    await telegram_link.send_message(chat_id, f"✅ Готово: каждое утро в {schedule_digest.SEND_HOUR}:00, когда есть пары, "
+    await telegram_link.send_message(chat_id, f"✅ Готово: каждое утро в {schedule_digest.SEND_HOUR}:00 по Новосибирску, когда есть пары, "
                                               f"пришлю расписание группы {html.escape(group)}.")
     return True
 

@@ -22,6 +22,7 @@ _db_path = ""
 MAX_MATERIAL = 60_000
 QUIZ_CHUNK = 16_000
 MAX_CHUNKS = 5
+QUIZ_DEADLINE = 65
 
 
 def configure(path):
@@ -262,9 +263,13 @@ async def _material(payload):
     """Текст студента + выделяемый текст PDF (если есть)."""
     material = payload.text.strip()
     if payload.pdf:
-        extracted = await asyncio.to_thread(attachments.extract, {
-            "kind": "file", "name": "study.pdf", "mime": "application/pdf", "data": payload.pdf,
-        })
+        try:
+            extracted = await asyncio.to_thread(attachments.extract, {
+                "kind": "file", "name": "study.pdf", "mime": "application/pdf", "data": payload.pdf,
+            })
+        except attachments.PdfBusy:
+            raise HTTPException(503, "Обработка PDF сейчас занята. Попробуйте через несколько секунд.",
+                                headers={"Retry-After": "5"}) from None
         if not extracted or extracted.get("type") != "pdf":
             raise HTTPException(422, "PDF должен содержать выделяемый текст.")
         material = "\n\n".join(part for part in (material, extracted["text"]) if part)
@@ -298,9 +303,14 @@ def _chunks(text, size):
     """Длинный материал — по абзацам, чтобы вопрос не оказался разорван между частями."""
     parts, current = [], ""
     for paragraph in text.split("\n"):
-        if current and len(current) + len(paragraph) > size:
+        if current and len(current) + len(paragraph) + 1 > size:
             parts.append(current)
             current = ""
+        while len(paragraph) >= size:
+            span = paragraph.rfind(" ", size // 2, size)
+            cut = span if span >= 0 else size
+            parts.append(paragraph[:cut])
+            paragraph = paragraph[cut:].lstrip(" ")
         current += paragraph + "\n"
     if current.strip():
         parts.append(current)
@@ -326,20 +336,39 @@ async def generate_quiz(payload):
     per_chunk = max(3, -(-payload.count // len(chunks)))
     semaphore = asyncio.Semaphore(3)
 
-    async def part(chunk):
+    results = [[] for _ in chunks]
+
+    async def part(index, chunk):
         async with semaphore:
             for _ in range(2):
                 questions = _parse_questions(await _ask(route, chunk, _quiz_prompt(per_chunk, payload.explain), 3200),
                                              per_chunk, payload.explain)
                 if questions is not None:
-                    return questions
-        return None
+                    results[index] = questions
+                    return
 
-    results = await asyncio.gather(*(part(chunk) for chunk in chunks))
-    questions = [question for found in results if found for question in found][:payload.count]
+    timed_out = False
+    try:
+        async with asyncio.timeout(QUIZ_DEADLINE):
+            await asyncio.gather(*(part(index, chunk) for index, chunk in enumerate(chunks)))
+    except TimeoutError:
+        timed_out = True
+    questions = []
+    seen = set()
+    for position in range(per_chunk):
+        for found in results:
+            if position >= len(found) or len(questions) == payload.count:
+                continue
+            question = found[position]
+            key = " ".join(question.prompt.casefold().split()).rstrip("?.!")
+            if key and key not in seen:
+                questions.append(question)
+                seen.add(key)
     if not payload.explain:
         questions = [question.model_copy(update={"explain": ""}) for question in questions]
     if len(questions) < min(3, payload.count):
+        if timed_out:
+            raise HTTPException(504, "Модель не успела составить тест. Попробуйте позже.")
         raise HTTPException(502, "Не удалось составить тест. Попробуйте уточнить тему.")
     return {"questions": [question.model_dump() for question in questions]}
 
@@ -366,8 +395,9 @@ def _parse_questions(raw: str, count: int = 5, explain: bool = True) -> list[Que
         if not isinstance(data, list) or not count <= len(data) <= count + 3:
             return None
         questions = [Question.model_validate(item) for item in data[:count]]
-        questions = [q.model_copy(update={"options": [option.strip() for option in q.options]}) for q in questions]
-        if any(len(set(q.options)) != 4 or any(not s.strip() or len(s) > 300 for s in q.options)
+        questions = [q.model_copy(update={"prompt": q.prompt.strip(),
+                                         "options": [option.strip() for option in q.options]}) for q in questions]
+        if any(not q.prompt or len(set(q.options)) != 4 or any(not s.strip() or len(s) > 300 for s in q.options)
                for q in questions):
             return None
         if explain and any(not q.explain.strip() for q in questions):
@@ -420,12 +450,16 @@ def _parse_cards(raw: str, count: int = 20) -> list[Card] | None:
         for item in data:
             if not isinstance(item, dict):
                 return None
-            word = str(item.get("word") or "").strip()[:500]
-            translation = str(item.get("translation") or "").strip()[:500]
+            word, translation = item.get("word"), item.get("translation")
+            if not isinstance(word, str) or not isinstance(translation, str):
+                continue
+            word, translation = word.strip()[:500], translation.strip()[:500]
             if not word or not translation or word.casefold() in seen:
                 continue
             seen.add(word.casefold())
             found.append(Card(word=word, translation=translation))
+            if len(found) == count:
+                break
         # Пустые и повторяющиеся карточки отбрасываем, но не больше половины: иначе модель поняла материал плохо.
         return found if len(found) >= max(1, count // 2) else None
     except (ValueError, TypeError):

@@ -255,9 +255,11 @@ def parse(text: str) -> list[dict[str, Any]]:
     return rows
 
 
-def session_title(sheet: str) -> str:
+def session_title(sheet: str, *, legacy: bool = False) -> str:
     """«пересдача летней сессии 2025/2026» → «Летняя сессия 2025/2026»; непонятное название — как есть."""
     text = _clean(sheet).replace("\\/", "/")
+    if not legacy:
+        text = re.sub(r"(?<!\d)(20\d{2})\s*[-–—]\s*(20\d{2})(?!\d)", r"\1/\2", text)
     found = re.search(r"(зимн|летн|осенн|весенн)\w*\s+сесси\w*\s*(\d{4}\s*/\s*\d{4})?", text, re.I)
     if not found:
         return text[:1].upper() + text[1:] if text else ""
@@ -273,9 +275,31 @@ def session_kind(title: str) -> str:
 
 def retake_key(row: dict[str, Any], group: str = "") -> str:
     """Постоянный ключ пересдачи группы — для подписки на напоминание (дата может смениться, ключ — нет)."""
-    raw = "|".join([canon(group), row.get("session", ""), row["discipline"].lower(), row.get("control", "").lower(),
+    raw = "|".join([canon(group), row.get("key_session", row.get("session", "")), row["discipline"].lower(), row.get("control", "").lower(),
                     row.get("teacher", "").lower(), row.get("department", "").lower(), row.get("semester", "")])
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
+_SHORT_DATE = re.compile(r"^\s*(\d{1,2})[./](\d{1,2})(?=$|[\s,;])")
+
+
+def _day_from_session(text: str, session: str) -> tuple[Optional[date], str]:
+    years = re.search(r"\b(20\d{2})/(20\d{2})\b", session)
+    match = _SHORT_DATE.match(text)
+    if not years or not match or int(years[2]) != int(years[1]) + 1:
+        return None, text
+    day, month = map(int, match.groups())
+    kind = session_kind(session)
+    if kind == "winter" and month in (11, 12, 1, 2, 3):
+        year = int(years[1] if month >= 11 else years[2])
+    elif kind == "summer" and 5 <= month <= 10:
+        year = int(years[2])
+    else:
+        return None, text
+    try:
+        return date(year, month, day), text[:match.start()] + " " + text[match.end():]
+    except ValueError:
+        return None, text
 
 
 def _finish(row: dict[str, Any], group: str = "") -> dict[str, Any]:
@@ -284,10 +308,13 @@ def _finish(row: dict[str, Any], group: str = "") -> dict[str, Any]:
     if group:
         when, row_time, room = (pick_for_group(value, group) for value in (when, row_time, room))
     day = parse_day(when)
+    date_tail = _ISO_DATE_RE.sub(" ", _DATE_RE.sub(" ", when)) if day else ""
+    if not day:
+        day, date_tail = _day_from_session(when, row.get("session", ""))
     shown_time = ""
     source = row_time or ""
     if not source and when:                       # старый формат: «Дата, время» одной ячейкой
-        source = _ISO_DATE_RE.sub(" ", _DATE_RE.sub(" ", when)) if day else ""
+        source = date_tail if day else ""
     times = _TIME_RE.findall(source)
     if len(times) == 1 and int(times[0][0]) < 24 and int(times[0][1]) < 60:
         shown_time = f"{int(times[0][0]):02d}:{times[0][1]}"
@@ -356,24 +383,42 @@ def _read_snapshot(path: Path) -> dict[str, Any] | None:
     return None
 
 
-async def _fetch() -> dict[str, Any]:
+async def _fetch(previous: dict[str, Any] | None = None) -> dict[str, Any]:
+    previous = previous or {}
+    previous_titles = dict(previous.get("sheets", []))
+    previous_keys = previous.get("key_sessions", {})
     async with httpx.AsyncClient(timeout=25, follow_redirects=True) as client:
         sheets = await _sheets(client)
         rows: list[dict[str, Any]] = []
+        recognized = []
+        key_sessions = {}
         for gid, name in sheets:
             response = await client.get(URL, params={"tqx": "out:csv", "gid": gid})
             response.raise_for_status()
-            if response.text.lstrip().startswith("<") or not response.text.strip():
+            if response.text.lstrip().startswith("<"):
                 raise ValueError(f"Лист {gid} не вернул CSV")
+            if not response.text.strip(' \t\r\n,"') and gid not in previous_titles:
+                continue
             parsed = parse(response.text)
             header = next(csv.reader(io.StringIO(response.text)), [])
             if not parsed and "groups" not in _columns(header):
                 raise ValueError(f"Лист {gid} вернул неизвестную структуру")
             title = session_title(name)
-            rows.extend(dict(row, session=title) for row in parsed if row["groups"])
+            previous_name = previous_titles.get(gid, "")
+            key_session = title
+            if previous_name and session_title(previous_name) == title:
+                key_session = previous_keys.get(gid, session_title(previous_name, legacy=True))
+            key_sessions[gid] = key_session
+            for row in parsed:
+                if row["groups"]:
+                    row["session"] = title
+                    if key_session != title:
+                        row["key_session"] = key_session
+                    rows.append(row)
+            recognized.append((gid, name))
         if not rows:
             raise ValueError("В таблице не распознана ни одна пересдача")
-        return {"rows": rows, "saved_at": time.time(), "sheets": sheets}
+        return {"rows": rows, "saved_at": time.time(), "sheets": recognized, "key_sessions": key_sessions}
 
 
 class RetakesUnavailable(Exception):
@@ -398,7 +443,7 @@ async def _load(force: bool = False) -> list[dict[str, Any]]:
             _CACHE.update(stored, expires=time.time() + 60)
         else:
             try:
-                data = await _fetch()
+                data = await _fetch(stored or _CACHE)
             except (httpx.HTTPError, ValueError) as error:
                 log.warning("retakes: не удалось обновить таблицу (%s)", type(error).__name__)
                 if stored is not None:
@@ -413,7 +458,7 @@ def refresh_snapshot(path: Path) -> dict[str, Any]:
     """Снимок заменяется только после чтения всех листов."""
     with path.with_suffix(".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        data = asyncio.run(_fetch())
+        data = asyncio.run(_fetch(_read_snapshot(path)))
         name = None
         try:
             with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as tmp:

@@ -95,7 +95,7 @@ def metrics_lines(analytics):
         f"Охват ≈ {weekly['reach']}{trends['reach']} · CTR {percentage(weekly['clicks'], weekly['views'])}",
     ]
     if weekly["reach"]:
-        text.append(f"Впервые увидели рекламу ≈ {analytics['new_viewers']} · повторно ≈ {analytics['returning_viewers']}.")
+        text.append(f"Впервые за период хранения статистики ≈ {analytics['new_viewers']} · были показы ранее в этом периоде ≈ {analytics['returning_viewers']}.")
     if comparable:
         text.append("Изменения рассчитаны к предыдущим 7 дням.")
     if days:
@@ -316,8 +316,10 @@ class AdsBot:
         rows = []
         if self.payments:
             if pending:
+                total = money(pending["total"])
+                text.append(f"Ожидает оплаты счёт на {total}.")
                 if pending["payment_url"]:
-                    rows.append([link("Завершить пополнение", pending["payment_url"])])
+                    rows.append([link(f"Оплатить {total}", pending["payment_url"])])
                 rows.append([button("Проверить пополнение", f"refreshwallet:{pending['id']}")])
             else:
                 rows.append([button("Пополнить на " + money(kopecks), f"topup:{kopecks}")
@@ -343,7 +345,8 @@ class AdsBot:
                 if not value.isdecimal() or int(value) not in ads_wallet.TOPUP_AMOUNTS:
                     raise OrderError("Выберите сумму пополнения.")
                 row = await asyncio.to_thread(self.wallet.start, owner, int(value))
-                await self.payments.refresh_topup(self.wallet, row, create=True)
+                if row["total"] == int(value):
+                    await self.payments.refresh_topup(self.wallet, row, create=True)
             else:
                 row = await asyncio.to_thread(self.wallet.get, value, owner)
                 if not row:

@@ -47,12 +47,16 @@ MAX_TITLE = 80
 CACHE_SECONDS = 300
 _ID = re.compile(r"^[A-Za-z0-9_-]{20,120}$")
 _STATE: dict[str, Any] = {"db_path": ""}
-_CACHE: "OrderedDict[str, tuple[float, list[list[str]]]]" = OrderedDict()
+_CACHE: "OrderedDict[str, tuple[float, list[list[str]], bool]]" = OrderedDict()
 _LOCKS: dict[str, asyncio.Lock] = {}
 
 
 class SheetError(Exception):
     """Ошибка, которую можно показать пользователю как есть."""
+
+
+class SheetUnavailable(SheetError):
+    """Временный сбой выгрузки."""
 
 
 # ── Хранение ────────────────────────────────────────────────────────────────
@@ -160,7 +164,8 @@ async def _download(url: str, *, html: bool = False) -> bytes:
                 if response.status_code == 404:
                     raise SheetError("Таблица не найдена — проверьте ссылку.")
                 if response.status_code != 200:
-                    raise SheetError("Google не отдал таблицу. Попробуйте позже.")
+                    error = SheetUnavailable if response.status_code >= 500 or response.status_code == 429 else SheetError
+                    raise error("Google не отдал таблицу. Попробуйте позже.")
                 kind = response.headers.get("content-type", "")
                 if not html and "text/html" in kind:
                     raise SheetError("Нет доступа: откройте таблицу «Всем, у кого есть ссылка» (просмотр) или опубликуйте её.")
@@ -176,20 +181,28 @@ async def _download(url: str, *, html: bool = False) -> bytes:
 
 
 def parse_csv(raw: bytes) -> list[list[str]]:
+    return _parse_csv(raw)[0]
+
+
+def _parse_csv(raw: bytes) -> tuple[list[list[str]], bool]:
     text = raw.decode("utf-8-sig", errors="replace")
     rows = []
+    truncated = False
     for row in csv.reader(io.StringIO(text)):
-        rows.append([cell.strip()[:MAX_CELL] for cell in row[:MAX_COLS]])
         if len(rows) >= MAX_ROWS:
-            break
+            truncated |= any(cell.strip() for cell in row)
+            continue
+        cells = [cell.strip() for cell in row[:MAX_COLS]]
+        truncated |= any(cell.strip() for cell in row[MAX_COLS:]) or any(len(cell) > MAX_CELL for cell in cells)
+        rows.append([cell[:MAX_CELL] for cell in cells])
     # Пустые строки и колонки по краям — шум выгрузки.
     while rows and not any(rows[-1]):
         rows.pop()
     width = max((max((i + 1 for i, cell in enumerate(row) if cell), default=0) for row in rows), default=0)
-    return [row[:width] + [""] * (width - len(row[:width])) for row in rows]
+    return [row[:width] + [""] * max(0, width - len(row)) for row in rows], truncated
 
 
-async def fetch(source: dict[str, str], force: bool = False) -> tuple[list[list[str]], float]:
+async def fetch(source: dict[str, str], force: bool = False) -> tuple[list[list[str]], float, bool]:
     key = f"{source['kind']}:{source['id']}:{source.get('gid', '')}"
     if len(_LOCKS) > 400:                            # замки неудачных загрузок, у которых нет записи в кэше
         for stale in [k for k in _LOCKS if k not in _CACHE]:
@@ -198,20 +211,23 @@ async def fetch(source: dict[str, str], force: bool = False) -> tuple[list[list[
     async with lock:
         cached = _CACHE.get(key)
         if cached and not force and time.time() - cached[0] < CACHE_SECONDS:
-            return cached[1], cached[0]
+            return cached[1], cached[0], cached[2]
         try:
             raw = await _download(export_url(source))
-            rows = await asyncio.to_thread(parse_csv, raw)
-        except httpx.HTTPError:
+            rows, truncated = await asyncio.to_thread(_parse_csv, raw)
+        except (httpx.HTTPError, SheetUnavailable):
             if cached:
-                return cached[1], cached[0]          # Google моргнул — показываем недавнюю копию
+                return cached[1], cached[0], cached[2]          # Google моргнул — показываем недавнюю копию
             raise SheetError("Google не ответил. Попробуйте позже.") from None
-        _CACHE[key] = (time.time(), rows)
+        except SheetError:
+            _CACHE.pop(key, None)
+            raise
+        _CACHE[key] = (time.time(), rows, truncated)
         _CACHE.move_to_end(key)
         while len(_CACHE) > 200:
             old, _ = _CACHE.popitem(last=False)
             _drop_lock(old)
-        return rows, _CACHE[key][0]
+        return rows, _CACHE[key][0], truncated
 
 
 def _drop_lock(key: str) -> None:
@@ -228,45 +244,63 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", text)).strip()
 
 
+_FULL_NAME_HEADERS = {"фио", "ф и о", "фамилия и инициалы", "фамилия имя отчество",
+                      "фамилия имя", "студент", "обучающийся"}
+
+
 def header_row(rows: list[list[str]]) -> int:
-    """Строка заголовков — первая из верхних, где заполнено много ячеек и почти нет чисел. -1 — не нашли."""
-    if not rows:
-        return -1
-    width = len(rows[0])
+    """Сохраняет первую запись, если в таблице нет узнаваемой шапки."""
     for index, row in enumerate(rows[:12]):
-        filled = [cell for cell in row if cell]
-        if len(filled) < max(2, round(width * 0.4)):
-            continue
-        numeric = sum(1 for cell in filled if re.fullmatch(r"[\d.,\s%+-]+", cell))
-        if numeric <= len(filled) * 0.3:
+        labels = {_norm(cell) for cell in row}
+        if labels & _FULL_NAME_HEADERS or "фамилия" in labels:
             return index
-    return 0
+    return -1
 
 
-def find_person(rows: list[list[str]], last: str, first: str, middle: str = "", custom: str = "") -> list[int]:
-    """Строки студента. По умолчанию — фамилия и имя (или инициал); если задано своё ФИО — все его слова."""
-    wanted = _norm(custom).split() if custom.strip() else []
+def _person_words(row: list[str], header: list[str]) -> list[str]:
+    if header:
+        fields_by_label = {_norm(label): cell for label, cell in zip(header, row) if cell}
+        full = next((cell for label, cell in fields_by_label.items() if label in _FULL_NAME_HEADERS), "")
+        fields = [full] if full else [fields_by_label.get(label, "") for label in
+                                      ("фамилия", "имя", "отчество", "инициалы")]
+    else:
+        # В таблице без шапки ФИО обычно идёт первым или сразу за номером строки.
+        cells = [cell for cell in row if cell]
+        if cells and re.fullmatch(r"\d+\.?", cells[0].strip()):
+            cells = cells[1:]
+        fields = cells[:1]
+    return _norm(" ".join(fields)).split()
+
+
+def find_person(rows: list[list[str]], last: str, first: str, middle: str = "", custom: str = "",
+                *, header: list[str] | None = None) -> list[int]:
+    wanted = _norm(custom).split()
     last_n, first_n, middle_n = _norm(last), _norm(first), _norm(middle)
     if not wanted and not last_n:
         return []
+
+    def matches(value: str, word: str) -> bool:
+        return value == word or word == value[:1]
+
     best: list[tuple[int, int]] = []
     for index, row in enumerate(rows):
-        words = _norm(" ".join(row)).split()
-        if not words:
-            continue
+        words = _person_words(row, header or [])
         if wanted:
-            if all(any(word.startswith(part) for word in words) for part in wanted):
+            if len(words) >= len(wanted) and words[0] == wanted[0] and all(
+                word.startswith(part) for word, part in zip(words[1:], wanted[1:])
+            ):
                 best.append((index, 3))
             continue
-        if last_n not in words:
+        if not words or last_n not in words:
             continue
-        score = 1
-        if first_n and first_n in words:
-            score = 3
-        elif first_n and any(len(word) == 1 and word == first_n[0] for word in words):
-            score = 2
-        if middle_n and (middle_n in words or any(len(word) == 1 and word == middle_n[0] for word in words)):
-            score += 1
+        given = words.copy()
+        given.remove(last_n)
+        if first_n and (not given or not matches(first_n, given[0])):
+            continue
+        if middle_n and len(given) > 1 and not matches(middle_n, given[1]):
+            continue
+        score = 1 + int(bool(first_n and given and given[0] == first_n))
+        score += int(bool(middle_n and len(given) > 1 and given[1] == middle_n))
         best.append((index, score))
     if not best:
         return []
@@ -320,6 +354,7 @@ def add_sheet(user_id: str, url: str, title: str, match: str = "") -> dict[str, 
     match = re.sub(r"\s+", " ", (match or "").strip())[:MAX_TITLE]
     connection = _require()
     try:
+        connection.execute("BEGIN IMMEDIATE")
         count = connection.execute("SELECT COUNT(*) FROM study_sheets WHERE user_id=?", (user_id,)).fetchone()[0]
         if count >= MAX_SHEETS:
             raise SheetError(f"Можно добавить не больше {MAX_SHEETS} таблиц.")
@@ -455,8 +490,11 @@ def _record(user_id: str, sheet_id: str, institution: str = "", group: str = "")
         connection.close()
     if not row:
         raise SheetError("Таблица не найдена.")
-    kind, ident, gid = (users.decrypt(row[1]) or "||").split("|")
-    if kind not in ("d", "e") or not _ID.match(ident):
+    parts = (users.decrypt(row[1]) or "").split("|")
+    if len(parts) != 3:
+        raise SheetError("Ссылка на таблицу повреждена — добавьте её заново.")
+    kind, ident, gid = parts
+    if kind not in ("d", "e") or not _ID.fullmatch(ident) or (gid and not _GID.fullmatch(gid)):
         raise SheetError("Ссылка на таблицу повреждена — добавьте её заново.")
     return row[0], {"kind": kind, "id": ident, "gid": gid}, users.decrypt(row[2]) if row[2] else ""
 
@@ -511,24 +549,26 @@ async def view(user_id: str, sheet_id: str, profile: dict[str, Any], force: bool
             raise SheetError("Такого листа нет в таблице.")
         source = {**source, "gid": gid}
     current = source.get("gid") or (tabs[0]["gid"] if tabs else "")
-    rows, fetched_at = await fetch(source, force)
+    rows, fetched_at, truncated = await fetch(source, force)
     return await asyncio.to_thread(_sheet_payload, sheet_id, title, match, profile,
-                                   rows, fetched_at, tabs, current)
+                                   rows, fetched_at, tabs, current, truncated)
 
 
 def _sheet_payload(sheet_id: str, title: str, match: str, profile: dict[str, Any],
-                   rows: list[list[str]], fetched_at: float, tabs: list[dict[str, str]], current: str) -> dict[str, Any]:
+                   rows: list[list[str]], fetched_at: float, tabs: list[dict[str, str]], current: str,
+                   truncated: bool) -> dict[str, Any]:
     head = header_row(rows)
     body = rows[head + 1:] if head >= 0 else rows
+    header = rows[head] if head >= 0 else []
     mine = find_person(body, profile.get("lastName", ""), profile.get("firstName", ""),
-                       profile.get("middleName", ""), match)
+                       profile.get("middleName", ""), match, header=header)
     return {
         "id": sheet_id, "title": title,
         "preamble": [" · ".join(cell for cell in row if cell) for row in rows[:max(head, 0)] if any(row)],
-        "header": rows[head] if head >= 0 else [],
+        "header": header,
         "rows": body, "mine": mine,
         "matchedBy": match or " ".join(part for part in (profile.get("lastName", ""), profile.get("firstName", "")) if part),
-        "truncated": len(rows) >= MAX_ROWS, "fetchedAt": fetched_at,
+        "truncated": truncated, "fetchedAt": fetched_at,
         "tabs": [{**tab, "current": tab["gid"] == current} for tab in tabs],
         "gid": current,
     }
@@ -544,6 +584,7 @@ def add_group_sheet(user_id: str, institution: str, group: str, url: str, title:
     title = re.sub(r"\s+", " ", (title or "").strip())[:MAX_TITLE] or "Таблица группы"
     connection = _require()
     try:
+        connection.execute("BEGIN IMMEDIATE")
         count = connection.execute("SELECT COUNT(*) FROM group_sheets WHERE institution=? AND study_group=?",
                                    (inst, grp)).fetchone()[0]
         if count >= MAX_GROUP_SHEETS:

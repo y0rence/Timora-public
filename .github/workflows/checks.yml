@@ -21,7 +21,9 @@ jobs:
           cache: pip
           cache-dependency-path: python_backend/requirements.txt
       - run: python -m pip install -r requirements.txt
-      - run: PYTHONPATH=tests:. python -m unittest test_istu_provider test_usue_provider test_sibsutis_facts test_schedule_digest test_fix_grade_push test_retakes test_retake_sessions test_semester_import test_ads_metrics test_sibsutis_certificates test_attendance_delivery
+      - run: >-
+          PYTHONPATH=tests:. python -m unittest test_istu_provider test_usue_provider test_sibsutis_facts test_schedule_digest test_fix_grade_push test_retakes test_retake_sessions test_semester_import test_ads_metrics test_sibsutis_certificates test_attendance_delivery
+          test_study_sheets test_study_practice test_attachments_hardening
   miniapp:
     runs-on: ubuntu-latest
     defaults:
@@ -32,4 +34,4 @@ jobs:
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: '22'
-      - run: node --test apiroute.test.js lessons.test.js eios-errors.test.js grade-average.test.js
+      - run: node --test apiroute.test.js lessons.test.js eios-errors.test.js grade-average.test.js retakes.test.js

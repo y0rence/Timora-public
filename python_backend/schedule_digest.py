@@ -176,6 +176,8 @@ def _parts(raw: Any) -> list[dict[str, Any]]:
     parts = []
     for part in raw or []:
         teachers = _field(part, "teachers") or []
+        if isinstance(teachers, str):
+            teachers = [teachers]
         parts.append({
             "subgroup": _clean(_field(part, "subgroup")),
             "room": _clean(_field(part, "room")),
@@ -244,7 +246,9 @@ def format_digest(lessons: list[dict[str, Any]], day: date, group: str, institut
         return f"<b>{html.escape(text)}</b>" if rich else text
 
     def plain(text: str) -> str:
-        return html.escape(text) if rich else text
+        # Делим до экранирования, чтобы HTML-сущность не пересекла границу сообщения.
+        chunks = [text[index:index + 550] for index in range(0, len(text), 550)]
+        return "\n".join(html.escape(chunk) if rich else chunk for chunk in chunks)
 
     # Язык — получателя (bot_i18n.speaking в run_once): дни, предметы, ФИО и подписи переводятся здесь.
     heading = bot_i18n.day_title(day)
@@ -289,10 +293,24 @@ def _blocked(error: Optional[str], markers: tuple[str, ...]) -> bool:
     return any(marker in text for marker in markers)
 
 
+async def send_digest(platform: str, user_id: int, text: str, send: Sender) -> tuple[bool | None, bool]:
+    from bot_keyboard import _line_pages
+
+    sent_any = False
+    for page in _line_pages(text.splitlines()):
+        delivered, blocked = await send(platform, user_id, page)
+        if not delivered:
+            # Уже показанную часть повторно не отправляем.
+            return (None if sent_any else delivered), blocked
+        sent_any = True
+    return sent_any, False
+
+
 async def send_message(platform: str, user_id: int, text: str, with_off_button: bool = True) -> tuple[bool | None, bool]:
     """(доставлено, писать запрещено). Модули ботов импортируем здесь, чтобы не было
     циклического импорта: telegram_link сам обращается к рассылке из кнопки «Не присылать»."""
     import json
+    import secrets
 
     if platform == "telegram":
         import telegram_link
@@ -312,7 +330,7 @@ async def send_message(platform: str, user_id: int, text: str, with_off_button: 
 
         result, error = await vk_link.call("messages.send", {
             "peer_id": int(user_id), "message": text, "dont_parse_links": 1, "disable_mentions": 1,
-            "random_id": int(time.time() * 1000) % 2_000_000_000,
+            "random_id": 1 + secrets.randbelow(1_999_999_999),
         }, token=vk_link.group_token())
         if result is None and error in (None, "VK временно недоступен"):
             return None, False
@@ -412,7 +430,7 @@ async def run_once(fetch: ScheduleFetcher, send: Sender, short_name: Callable[[s
             if not _claim(row, today):
                 continue
             try:
-                ok, blocked = await send(row["platform"], int(row["user_id"]), text)
+                ok, blocked = await send_digest(row["platform"], int(row["user_id"]), text, send)
             except Exception as error:
                 log.warning("digest: исход доставки неизвестен (%s)", type(error).__name__)
                 ok, blocked = None, False

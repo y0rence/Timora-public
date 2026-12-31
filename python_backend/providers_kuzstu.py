@@ -189,7 +189,9 @@ def _is_outage(error) -> bool:
 
 
 def _page_url(href: str) -> str:
-    return urljoin(BASE, quote(href))
+    # Сохраняем уже закодированные байты имени файла.
+    path = re.sub(r"%(?![0-9a-fA-F]{2})", "%25", href)
+    return urljoin(BASE, quote(path, safe="/%"))
 
 
 def _index_names(html: str) -> dict[str, str]:

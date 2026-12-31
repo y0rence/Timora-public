@@ -900,7 +900,7 @@ async def digest(payload: DigestPayload) -> dict[str, Any]:
     hour = schedule_digest.SEND_HOUR
     confirmation = (
         "✅ <b>Рассылка расписания включена</b>\n"
-        f"Каждое утро в {hour}:00, когда есть пары, пришлю расписание группы {group}: "
+        f"Каждое утро в {hour}:00 по Новосибирску, когда есть пары, пришлю расписание группы {group}: "
         "время, предмет и аудиторию. В дни без пар сообщений не будет."
     )
     ok, blocked = await schedule_digest.send_message(platform, user_id,
@@ -918,8 +918,8 @@ async def digest(payload: DigestPayload) -> dict[str, Any]:
         # Сразу показываем, как это выглядит, — сегодняшние пары, которые ещё впереди.
         short = (institutions.get(institution) or {}).get("short", "")
         text = schedule_digest.format_digest(lessons, day, group, short, rich=platform == "telegram")
-        delivered, _ = await schedule_digest.send_message(platform, user_id, text)
-        if delivered:
+        delivered, _ = await schedule_digest.send_digest(platform, user_id, text, schedule_digest.send_message)
+        if delivered is not False:
             sent_today = day.isoformat()
     elif moment.hour >= hour:
         sent_today = day.isoformat()    # сегодняшнее окно уже прошло — первая рассылка завтра

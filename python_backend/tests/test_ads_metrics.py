@@ -50,7 +50,7 @@ class AdsMetricsTests(unittest.TestCase):
         self.assertEqual(metrics["total"], {"views": 24, "clicks": 4, "visible": 18, "reach": 1, "clickers": 1})
         self.assertEqual((metrics["week"]["views"], metrics["previous"]["views"]), (14, 7))
         self.assertEqual(metrics["average_days"], 14)
-        self.assertEqual(metrics["estimate"], {"views": 4, "clicks": 1})
+        self.assertEqual(metrics["estimate"], {"views": 6, "clicks": 1})
         other = ads_metrics.campaign_metrics(self.db_path, 1, "other", now=self.now)
         self.assertEqual(other["total"]["views"], 0)
         with closing(sqlite_db.connect(self.db_path)) as db, db:
@@ -82,11 +82,13 @@ class AdsMetricsTests(unittest.TestCase):
                            "VALUES(?,'example','ios','device:12345678-1234-1234-1234-123456789011',?,0,?)", [
                                (yesterday, 12, 2),
                                ((self.now.date() - timedelta(days=3)).isoformat(), 6, 1),
+                               ((self.now.date() - timedelta(days=4)).isoformat(), 0, 3),
                                (today, 40, 4),
                            ])
         metrics = ads_metrics.market_metrics(self.db_path, now=self.now)
         self.assertEqual((metrics["audience_7"], metrics["previous_7"], metrics["audience_30"]), (1, 1, 2))
         self.assertEqual((metrics["slots"], metrics["slot_days"], metrics["average_views"]), (1, 2, 9.0))
+        self.assertEqual((metrics["clicks"], metrics["average_clicks"]), (6, 1.5))
         self.assertEqual(usage_stats.format_change(5, 0), "+5")
         self.assertEqual(usage_stats.format_change(14, 7), "+7 (+100,0 %)")
 

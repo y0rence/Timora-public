@@ -211,3 +211,22 @@ class EndpointTests(DigestTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DigestPagesTests(unittest.IsolatedAsyncioTestCase):
+    async def test_long_digest_splits_in_order_and_partial_delivery_is_not_retried(self):
+        lesson = {"start": "10:00", "end": "11:00", "name": "Физика", "type": "", "teachers": [],
+                  "room": "", "subgroups": [{"subgroup": "", "teachers": ["Иванов И.И."], "room": "<А>" * 300}]}
+        text = schedule_digest.format_digest([lesson] * 8, date(2026, 12, 31), "Тест")
+        send = AsyncMock(return_value=(True, False))
+        self.assertEqual(await schedule_digest.send_digest("telegram", 1, text, send), (True, False))
+        pages = [call.args[2] for call in send.await_args_list]
+        self.assertGreater(len(pages), 1)
+        self.assertTrue(all(pages) and all(len(page) < 4096 for page in pages))
+        self.assertEqual("\n".join(pages), text)
+        send = AsyncMock(side_effect=[(True, False), (False, False)])
+        self.assertEqual(await schedule_digest.send_digest("telegram", 1, text, send), (None, False))
+
+    async def test_string_teacher_in_subgroup_is_one_name(self):
+        [part] = schedule_digest._parts([{"teachers": "Иванов Иван Петрович", "subgroup": "1"}])
+        self.assertEqual(part["teachers"], ["Иванов Иван Петрович"])

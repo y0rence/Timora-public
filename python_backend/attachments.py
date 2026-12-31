@@ -2,7 +2,7 @@
 Извлечение текста из вложений Timora AI — на сервере, чтобы работало даже с
 текстовой моделью (у бесплатной qwen нет vision).
 
-Поддержка: изображения (OCR через tesseract), PDF (pypdf), Word .docx (python-docx),
+Поддержка: изображения (OCR через tesseract), PDF (pypdf), Word .docx,
 .txt. Всё в памяти (без записи на диск → нет path traversal), с валидацией типа по
 magic bytes и жёсткими лимитами размера/длины (защита от перерасхода и DoS).
 """
@@ -17,6 +17,7 @@ import sys
 import threading
 import zipfile
 from typing import Any, Optional
+from xml.etree import ElementTree
 
 log = logging.getLogger("native-api.attachments")
 
@@ -62,9 +63,13 @@ def _clip(text: str) -> str:
 _PDF_SLOTS = threading.BoundedSemaphore(2)
 
 
+class PdfBusy(Exception):
+    """Оба обработчика PDF заняты."""
+
+
 def _pdf_text(raw: bytes) -> str:
     if not _PDF_SLOTS.acquire(blocking=False):
-        return ""
+        raise PdfBusy
     try:
         result = subprocess.run([sys.executable, __file__, "--pdf-worker"],
                                 input=raw, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=8)
@@ -90,15 +95,23 @@ def _pdf_worker(raw: bytes) -> str:
     return _clip("\n".join(chunks))
 
 
+class _DocumentTree(ElementTree.TreeBuilder):
+    def doctype(self, name, pubid, system):
+        raise ValueError("DOCTYPE is not supported")
+
+
 def _docx_text(raw: bytes) -> str:
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             if sum(item.file_size for item in archive.infolist()) > MAX_DOCX_UNPACKED:
                 log.warning("docx rejected: unpacked size over limit")
                 return ""
-        import docx
-        document = docx.Document(io.BytesIO(raw))
-        return _clip("\n".join(p.text for p in document.paragraphs))
+            xml = archive.read("word/document.xml")
+        parser = ElementTree.XMLParser(target=_DocumentTree())
+        document = ElementTree.fromstring(xml, parser=parser)
+        ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+        return _clip("\n".join("".join(node.text or "" for node in paragraph.iter(ns + "t"))
+                               for paragraph in document.iter(ns + "p")))
     except Exception as error:
         log.warning("docx extract failed: %s", type(error).__name__)
         return ""

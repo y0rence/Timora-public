@@ -99,7 +99,7 @@ def summarize_campaigns(periods, events, identity, days, recent, previous, now):
         if day in active_days:
             averages.add(event, person)
         if event["running"] and day in recent and day in campaign_days.get(event["id"], ()):
-            forecast[event["id"]].add(event, person)
+            forecast[event["id"], day.weekday() >= 5].add(event, person)
 
     projected = {"views": 0.0, "clicks": 0.0}
     projected_orders = 0
@@ -109,17 +109,32 @@ def summarize_campaigns(periods, events, identity, days, recent, previous, now):
         if not row["running"] or remaining <= 0:
             continue
         active_orders += 1
-        observed = len(recent & campaign_days[key])
-        if observed < 3:
+        days_observed = recent & campaign_days[key]
+        if len(days_observed) < 3:
             continue
-        horizon = min(7, remaining / 86_400)
-        expected = forecast[key].views / observed * horizon
-        if row["view_limit"]:
+        observed = {weekend: sum((day.weekday() >= 5) == weekend for day in days_observed)
+                    for weekend in (False, True)}
+        totals = {column: sum(getattr(forecast[key, weekend], column) for weekend in observed)
+                  for column in projected}
+        forecast_until = min(row["expires_at"], now.timestamp() + 7 * 86_400)
+        expected = dict.fromkeys(projected, 0.0)
+        day = now.date()
+        while day_start(day) < forecast_until:
+            window_start = max(now.timestamp(), day_start(day))
+            window_end = min(forecast_until, day_start(day + timedelta(days=1)))
+            weight = (window_end - window_start) / 86_400
+            weekend = day.weekday() >= 5
+            for column in expected:
+                daily = (getattr(forecast[key, weekend], column) / observed[weekend] if observed[weekend]
+                         else totals[column] / len(days_observed))
+                expected[column] += daily * weight
+            day += timedelta(days=1)
+        scale = 1.0
+        if row["view_limit"] and expected["views"]:
             available = max(0, row["view_limit"] - row["billable_views"])
-            if expected > available:
-                horizon *= available / expected
+            scale = min(scale, available / expected["views"])
         for column in projected:
-            projected[column] += getattr(forecast[key], column) / observed * horizon
+            projected[column] += expected[column] * scale
         projected_orders += 1
     return {
         "total": overall.summary(), "week": weekly.summary(), "previous": prior.summary(),
@@ -164,11 +179,12 @@ def market_metrics(db_path, *, now=None):
         """, (recent, last_day.isoformat())).fetchall()
     views = sum(row["views"] for row in delivered)
     clicks = sum(row["clicks"] for row in delivered)
-    slots = len({row["banner_id"] for row in delivered})
-    slot_days = len(delivered)
+    measured = [row for row in delivered if row["views"] > 0]
+    slots = len({row["banner_id"] for row in measured})
+    slot_days = len(measured)
     return {
         **audience,
         "slots": slots, "slot_days": slot_days, "views": views, "clicks": clicks,
         "average_views": views / slot_days if slot_days else None,
-        "average_clicks": clicks / slot_days if slot_days else None,
+        "average_clicks": sum(row["clicks"] for row in measured) / slot_days if slot_days else None,
     }

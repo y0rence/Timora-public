@@ -46,7 +46,7 @@ _GROUP_LINK_RE = re.compile(r'<a[^>]*href="/group/([^"/]+)"[^>]*>', re.I)
 _SEMESTER_RE = re.compile(r"\(([12])\s*Семестр\)", re.I)
 # Сайт дописывает к аудитории недели, в которые идёт пара: «2-106 с 8 по 14 нед.», «2-108 7 нед.».
 # Без этого пара разворачивалась на все недели семестра — а идёт она в нескольких.
-_WEEK_SPAN_RE = re.compile(r"с\s*(\d{1,2})\s*по\s*(\d{1,2})\s*нед\.?", re.I)
+_WEEK_SPAN_RE = re.compile(r"(?<![\w-])(?:с\s*)?(\d{1,2})\s*(?:по|[-–—])\s*(\d{1,2})\s*нед\.?", re.I)
 _WEEK_LIST_RE = re.compile(r"(\d{1,2}(?:\s*,\s*\d{1,2})*)\s*нед\.?", re.I)
 
 
@@ -98,12 +98,20 @@ def _lessons_in_cell(cell: str) -> list[dict[str, str]]:
             # Аудитория — всё от ссылки до типа занятия: у «неизв.» продолжение «3-Сп.зал»
             # стоит уже после ссылки, и одна ссылка дала бы обрезок.
             name, room = _clean(head[:link.start()]).rstrip(",").strip(), _clean(head[link.start():])
+            room, weeks = split_weeks(room)
         else:
-            name, room = _clean(head).rstrip(",").strip(), ""
+            title, *details = re.split(r"<br\s*/?>", head, maxsplit=1, flags=re.I)
+            name, title_weeks = split_weeks(_clean(title))
+            room, room_weeks = split_weeks(_clean(details[0]) if details else "")
+            weeks = room_weeks if room_weeks is not None else title_weeks
+            name = name.rstrip(",")
         teacher_block = _TEACHER_BLOCK_RE.search(chunk)
-        teachers = [_clean(t) for t in re.findall(r"<a[^>]*>(.*?)</a>", teacher_block.group(1), re.S)] \
-            if teacher_block else []
-        room, weeks = split_weeks(room)
+        teachers = []
+        if teacher_block:
+            content = teacher_block.group(1)
+            teachers = [_clean(t) for t in re.findall(r"<a[^>]*>(.*?)</a>", content, re.S | re.I)]
+            if not any(teachers):
+                teachers = [_clean(content)]
         if name:
             lessons.append({"name": name, "type": kind, "room": room, "weeks": weeks,
                             "teacher": ", ".join(t for t in teachers if t)})
@@ -275,11 +283,13 @@ async def range_lessons(group: str, start_iso: str, end_iso: str) -> dict[str, l
 
 
 async def groups() -> list[str]:
-    names = await _SNAPSHOT.group_names(allow_stale=True)
-    if names:
-        dates = await _SNAPSHOT.dates(names[0], allow_stale=True)
-        if dates and _today().isoformat() in dates:
-            return names
+    snapshot = await _SNAPSHOT.load(allow_stale=True)
+    records = (snapshot or {}).get("groups") or {}
+    names = sorted(records)
+    today = _today().isoformat()
+    if names and (any(today in (record.get("dates") or {}) for record in records.values())
+                  or await _SNAPSHOT.load() is snapshot):
+        return names
     try:
         async def load():
             found = _index_names(await _SOURCE.fetch("GET", BASE + "/"))

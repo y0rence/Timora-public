@@ -5256,7 +5256,7 @@ function renderDigest() {
   row.setAttribute("aria-checked", digest.enabled ? "true" : "false");
   document.getElementById("digest-switch")?.classList.toggle("on", digest.enabled);
   document.getElementById("digest-note").textContent = state.group
-    ? `Каждое утро в ${digest.hour}:00, когда есть пары, бот пришлёт время, предмет и аудиторию`
+    ? `Каждое утро в ${digest.hour}:00 по Новосибирску, когда есть пары, бот пришлёт время, предмет и аудиторию`
     : "Сначала выберите группу — бот будет присылать её пары";
 }
 
@@ -6583,7 +6583,7 @@ function startClock() {
    праздничное оформление по умолчанию выключено, «Мои таблицы» и пересдачи нужны только в «Учёбе».
    Раньше эти ~70 КБ разбирались и выполнялись на каждом холодном запуске. Порядок подключения прежний;
    загрузившись, модуль догоняет то, что уже на экране. Версии — те же, что были в index.html. */
-const LATE_MODULES = ["holidays.js?v=91", "sheets.js?v=86", "retakes.js?v=85", "floorplan-data.js?v=1", "floorplan.js?v=3"];
+const LATE_MODULES = ["holidays.js?v=91", "sheets.js?v=86", "retakes.js?v=126", "floorplan-data.js?v=1", "floorplan.js?v=3"];
 
 // Вуз и группа для общих таблиц группы (sheets.js): сервер добавляет к своим таблицам таблицы от старосты.
 window.timoraScope = () => ({ institution: state.institution || "", group: state.group || "" });

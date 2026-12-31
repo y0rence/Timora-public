@@ -6,10 +6,15 @@
 
    Текст таблицы — чужой: в страницу попадает только через textContent. Использует api(), toast(), haptic()
    и состояние state (вуз, группа) из app.js — этот файл подключён после него. */
+/* Расписание пересдач и подписки СибГУТИ в мини-приложениях. */
 (function () {
   "use strict";
 
-  const view = { group: "", items: [], sessions: [], session: "", keys: new Set(), loading: false, loadedAt: 0, error: "" };
+  let view = null;
+
+  function active(screen) {
+    return screen === view && available() && screen.group === state.group;
+  }
   const $ = id => document.getElementById(id);
 
   function el(tag, className, text) {
@@ -27,35 +32,46 @@
     const box = $("retakes-block");
     if (!box) return;
     box.hidden = !available();
-    if (!available()) return;
-    if (!force && view.group === state.group && Date.now() - view.loadedAt < 10 * 60 * 1000) { render(); return; }
-    if (view.group !== state.group) { view.items = []; view.sessions = []; view.keys = new Set(); }
-    view.loading = !view.items.length;
+    if (!available()) { view = null; return; }
+    if (view?.group !== state.group) {
+      view = { group: state.group, items: [], sessions: [], session: "", keys: new Set(), pending: new Set(),
+        loading: false, loadedAt: 0, error: "", sequence: 0, changes: 0 };
+    }
+    const screen = view;
+    if (!force && Date.now() - screen.loadedAt < 10 * 60 * 1000) { render(); return; }
+    const loadID = ++screen.sequence;
+    const stillLoading = () => active(screen) && loadID === screen.sequence;
+    screen.loading = !screen.items.length;
     render();
-    const group = state.group;
+    const group = screen.group;
     try {
       const data = await api("retakes", { group, institution: state.institution, history: true });
-      if (group !== state.group) return;
-      view.items = data.retakes || [];
-      view.sessions = data.sessions || [];
-      view.group = group;
-      view.loadedAt = Date.now();
-      view.error = "";
-      if (!view.sessions.some(s => s.title === view.session)) view.session = view.sessions[0]?.title || "";
+      if (!stillLoading()) return;
+      screen.items = data.retakes || [];
+      screen.sessions = data.sessions || [];
+      screen.loadedAt = Date.now();
+      screen.error = "";
+      if (!screen.sessions.some(s => s.title === screen.session)) screen.session = screen.sessions[0]?.title || "";
     } catch (e) {
-      view.error = view.items.length ? "" : "Таблица пересдач сейчас недоступна — попробуйте позже.";
+      if (!stillLoading()) return;
+      screen.loadedAt = 0;
+      screen.error = screen.items.length ? "Не удалось обновить пересдачи. Показана предыдущая копия."
+        : "Таблица пересдач сейчас недоступна. Попробуйте позже.";
     }
+    screen.loading = false;
+    render();
+    const changes = screen.changes;
     try {
       const subs = await api("retakes/subscriptions", { group });
-      if (group === state.group) view.keys = new Set(subs.keys || []);
-    } catch (e) { /* колокольчики без подписи (браузер) — просто пустые */ }
-    view.loading = false;
-    render();
+      if (!stillLoading() || changes !== screen.changes || screen.pending.size) return;
+      screen.keys = new Set(subs.keys || []);
+      render();
+    } catch (e) { /* Оставляем последнее состояние колокольчиков. */ }
   }
 
   function render() {
     const box = $("retakes-block");
-    if (!box || box.hidden) return;
+    if (!box || box.hidden || !view || !active(view)) return;
     box.replaceChildren();
     const head = el("div", "row between retakes-head");
     head.appendChild(el("h2", "section", "Пересдачи"));
@@ -64,7 +80,10 @@
       "Из общей таблицы СибГУТИ — все сессии. 🔔 — бот напомнит накануне вечером и за пару часов."));
 
     if (view.loading) { box.appendChild(el("div", "muted retakes-empty", "Загружаем таблицу пересдач…")); return; }
-    if (view.error) { box.appendChild(el("div", "muted retakes-empty", view.error)); return; }
+    if (view.error) {
+      box.appendChild(el("div", "muted retakes-note", view.error));
+      if (!view.items.length) return;
+    }
 
     if (view.sessions.length > 1) {
       const chips = el("div", "chips scroll retakes-sessions");
@@ -97,8 +116,10 @@
       const on = view.keys.has(item.key);
       const bell = el("button", "retake-bell" + (on ? " on" : ""), on ? "🔔" : "🔕");
       bell.type = "button";
+      const screen = view;
+      bell.disabled = screen.pending.has(item.key);
       bell.setAttribute("aria-label", on ? "Выключить напоминание" : "Напомнить о пересдаче");
-      bell.addEventListener("click", () => toggle(item));
+      bell.addEventListener("click", () => toggle(screen, item));
       top.appendChild(bell);
     } else {
       top.appendChild(el("span", "retake-badge", "прошла"));
@@ -113,18 +134,24 @@
     return card;
   }
 
-  async function toggle(item) {
+  async function toggle(screen, item) {
+    if (!active(screen) || screen.pending.has(item.key)) return;
     haptic();
-    const on = !view.keys.has(item.key);
-    if (on) view.keys.add(item.key); else view.keys.delete(item.key);
+    const on = !screen.keys.has(item.key);
+    screen.pending.add(item.key);
+    screen.changes++;
+    if (on) screen.keys.add(item.key); else screen.keys.delete(item.key);
     render();
     try {
-      await api("retakes/subscribe", { group: view.group, key: item.key, on });
-      toast(on ? "Напомню в боте накануне вечером и за пару часов" : "Напоминание выключено");
+      await api("retakes/subscribe", { group: screen.group, key: item.key, on });
+      if (active(screen)) toast(on ? "Напомню в боте накануне вечером и за пару часов" : "Напоминание выключено");
     } catch (e) {
-      if (on) view.keys.delete(item.key); else view.keys.add(item.key);
-      render();
-      toast(e.message || "Не удалось сохранить напоминание");
+      if (on) screen.keys.delete(item.key); else screen.keys.add(item.key);
+      if (active(screen)) toast(e.message || "Не удалось сохранить напоминание");
+    } finally {
+      screen.pending.delete(item.key);
+      screen.changes++;
+      if (active(screen)) render();
     }
   }
 

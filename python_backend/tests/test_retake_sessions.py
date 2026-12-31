@@ -43,6 +43,41 @@ class RetakeSessionTests(unittest.TestCase):
                          ["Зимняя сессия 2025/2026", "Летняя сессия 2025/2026"])
         self.assertEqual(retakes.session_kind("Летняя сессия 2025/2026"), "summer")
 
+    def test_short_dates_use_academic_year_and_keep_time(self):
+        winter = "Зимняя сессия 2026/2027"
+        first = retakes._finish(row("Физика", "28.01 17.25", "", winter))
+        second = retakes._finish(row("Физика", "28.12", "10:30", winter))
+        self.assertEqual((first["day"], first["time"]), ("2027-01-28", "17:25"))
+        self.assertEqual((second["day"], second["time"]), ("2026-12-28", "10:30"))
+        self.assertEqual(retakes._finish(row("Физика", "31.02", "", winter))["day"], "")
+        self.assertEqual(retakes._finish(row("Физика", "28.01", "", "Зимняя сессия"))["day"], "")
+
+    def test_blank_new_tab_does_not_block_import_and_old_keys_survive_title_change(self):
+        old_name = "Зимняя сессия 2026–2027"
+        new_name = "Зимняя сессия 2026/2027"
+        listing = [("1", new_name), ("2", "Пустой лист")]
+        csv = "Дисциплина,Группы,Дата,Время\nАлгебра,ИП-515,28.01,11:10"
+        current = httpx.Response(200, text=csv, request=httpx.Request("GET", retakes.URL))
+        blank = httpx.Response(200, text='"",""\n', request=httpx.Request("GET", retakes.URL))
+        with patch.object(retakes, "_sheets", new=AsyncMock(return_value=listing)), \
+                patch.object(httpx.AsyncClient, "get", new=AsyncMock(side_effect=[current, blank, current, blank])):
+            data = asyncio.run(retakes._fetch({"sheets": [("1", old_name)]}))
+            reloaded = asyncio.run(retakes._fetch(data))
+        self.assertEqual(data["sheets"], [("1", new_name)])
+        old_row = dict(data["rows"][0], session="Зимняя сессия")
+        old_row.pop("key_session")
+        self.assertEqual(retakes.retake_key(reloaded["rows"][0], "ИП-515"), retakes.retake_key(old_row, "ИП-515"))
+        self.assertEqual(retakes._finish(reloaded["rows"][0])["day"], "2027-01-28")
+
+    def test_blank_known_tab_still_protects_previous_snapshot(self):
+        previous = {"sheets": [("1", "Зимняя сессия"), ("2", "Летняя сессия")]}
+        current = httpx.Response(200, text="Дисциплина,Группы\nАлгебра,ИП-515", request=httpx.Request("GET", retakes.URL))
+        blank = httpx.Response(200, text="", request=httpx.Request("GET", retakes.URL))
+        with patch.object(retakes, "_sheets", new=AsyncMock(return_value=previous["sheets"])), \
+                patch.object(httpx.AsyncClient, "get", new=AsyncMock(side_effect=[current, blank])):
+            with self.assertRaisesRegex(ValueError, "Лист 2"):
+                asyncio.run(retakes._fetch(previous))
+
     def test_history_keeps_recent_past_marked(self):
         rows = [row("Физика", "16.10.2026"), row("Математика", "30.10.2026"),
                 row("Химия", "01.06.2026"), row("История", "", session="Зимняя сессия 2025/2026")]

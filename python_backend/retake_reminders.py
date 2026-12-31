@@ -83,7 +83,8 @@ async def subscribe(user_id: str, group: str, key: str, on: bool) -> dict[str, A
         raise ReminderError("База недоступна, попробуйте позже.")
     try:
         if not on:
-            connection.execute("DELETE FROM retake_subs WHERE user_id=? AND key=?", (user_id, key))
+            connection.execute("DELETE FROM retake_subs WHERE user_id=? AND key=? AND grp=?",
+                               (user_id, key, retakes.canon(group)))
             connection.commit()
             return {"ok": True, "on": False}
     finally:
@@ -95,6 +96,9 @@ async def subscribe(user_id: str, group: str, key: str, on: bool) -> dict[str, A
     if not connection:
         raise ReminderError("База недоступна, попробуйте позже.")
     try:
+        connection.execute("BEGIN IMMEDIATE")
+        if connection.execute("SELECT 1 FROM retake_subs WHERE user_id=? AND key=?", (user_id, key)).fetchone():
+            return {"ok": True, "on": True}
         count = connection.execute("SELECT COUNT(*) FROM retake_subs WHERE user_id=?", (user_id,)).fetchone()[0]
         if count >= MAX_SUBS:
             raise ReminderError(f"Можно следить не больше чем за {MAX_SUBS} пересдачами.")
@@ -107,30 +111,24 @@ async def subscribe(user_id: str, group: str, key: str, on: bool) -> dict[str, A
 
 
 def _starts(item: dict[str, Any]) -> Optional[datetime]:
-    """Начало пересдачи по Новосибирску; без времени — 9:00 (для вечернего напоминания хватает дня).
-
-    Час не из 0–23 или минуты не из 0–59 («24.00» в таблице вуза) — считаем время неизвестным:
-    одна кривая строка не должна ронять напоминания всем группам.
-    """
+    """Начало пересдачи по Новосибирску, если вуз указал читаемое время."""
     if not item.get("day"):
         return None
-    hours, minutes = 9, 0
-    if item.get("time") and ":" in item["time"]:
-        try:
-            parsed = [int(part) for part in item["time"].split(":")[:2]]
-        except ValueError:
-            parsed = []
-        if len(parsed) == 2 and 0 <= parsed[0] <= 23 and 0 <= parsed[1] <= 59:
-            hours, minutes = parsed
-    day = datetime.fromisoformat(item["day"])
-    return day.replace(hour=hours, minute=minutes, tzinfo=retakes._NSK)
+    match = retakes._TIME_RE.search(item.get("time") or "")
+    if not match:
+        return None
+    hours, minutes = map(int, match.groups())
+    try:
+        return datetime.fromisoformat(item["day"]).replace(hour=hours, minute=minutes, tzinfo=retakes._NSK)
+    except ValueError:
+        return None
 
 
 def message(item: dict[str, Any], soon: bool) -> str:
     when = item.get("time") or "время уточняйте на кафедре"
-    head = f"⏰ Через пару часов пересдача" if soon else f"📌 Завтра пересдача"
+    head = "⏰ Скоро пересдача" if soon else "📌 Завтра пересдача"
     lines = [f"{head}: {item['discipline']}" + (f" ({item['control'].lower()})" if item.get("control") else ""),
-             f"{item['date'] or item['day']} · {when}"]
+             item["date"] or f"{item['day']} · {when}"]
     if item.get("room"):
         lines.append(f"Где: {item['room']}")
     if item.get("teacher"):
@@ -158,25 +156,28 @@ async def run_once(send: Sender, now: Optional[datetime] = None) -> int:
     for sub in subs:
         try:
             if sub["grp"] not in by_group:
-                by_group[sub["grp"]] = {item["key"]: item for item in await retakes.for_group(sub["grp"])}
+                items = {}
+                for item in await retakes.for_group(sub["grp"], history=True):
+                    # Будущая попытка идёт перед историей по тому же предмету.
+                    items.setdefault(item["key"], item)
+                by_group[sub["grp"]] = items
             item = by_group[sub["grp"]].get(sub["key"])
             starts = _starts(item) if item else None
             updates: dict[str, str] = {}
-            if item is None:
-                # Пересдача прошла (или её убрали из таблицы) — подписка больше не нужна. Пустой список группы —
-                # скорее сбой таблицы: подписки не трогаем.
-                if by_group[sub["grp"]]:
-                    _delete(sub["user_id"], sub["key"])
+            if item is None or not item.get("day"):
+                # Отсутствие строки не подтверждает отмену. Дата может появиться в следующем снимке.
                 continue
-            if starts is None:
+            midnight = datetime.fromisoformat(item["day"]).replace(tzinfo=retakes._NSK)
+            if midnight.date() < now.date():
+                _delete(sub["user_id"], sub["key"])
                 continue
             day = item["day"]
-            evening = (starts - timedelta(days=1)).replace(hour=EVENING_HOUR, minute=0)
-            if sub["eve_day"] != day and evening <= now < starts.replace(hour=0, minute=0):
+            evening = (midnight - timedelta(days=1)).replace(hour=EVENING_HOUR)
+            if sub["eve_day"] != day and evening <= now < midnight:
                 if await send(sub["user_id"], message(item, soon=False)):
                     updates["eve_day"] = day
                     sent += 1
-            if item.get("time") and sub["soon_day"] != day and timedelta(0) < starts - now <= SOON:
+            if starts is not None and sub["soon_day"] != day and timedelta(0) < starts - now <= SOON:
                 if await send(sub["user_id"], message(item, soon=True)):
                     updates["soon_day"] = day
                     sent += 1

@@ -642,7 +642,7 @@ def _keyboard(extra_link: bool = True, cabinet: bool = False, editor: Optional[b
     return json.dumps({"one_time": False, "inline": False, "buttons": buttons}, ensure_ascii=False)
 
 
-async def send(peer_id: int, text: str, keyboard: Optional[str] = None) -> None:
+async def send(peer_id: int, text: str, keyboard: Optional[str] = None) -> bool:
     params: dict[str, Any] = {
         "peer_id": peer_id,
         "message": text,
@@ -652,7 +652,8 @@ async def send(peer_id: int, text: str, keyboard: Optional[str] = None) -> None:
     }
     if keyboard:
         params["keyboard"] = keyboard
-    await call("messages.send", params, token=group_token())
+    result, _ = await call("messages.send", params, token=group_token())
+    return result is not None
 
 
 _CODE_ATTEMPTS: dict[int, list] = {}

@@ -1,0 +1,22 @@
+[Unit]
+Description=Timora: обновление графика пересдач СибГУТИ
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=2h
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+User=timora
+Group=timora
+WorkingDirectory=/opt/timora/app/python_backend
+EnvironmentFile=/etc/timora/timora.env
+ExecStart=/opt/timora/venv/bin/python -B /opt/timora/app/python_backend/retakes.py
+TimeoutStartSec=10min
+Restart=on-failure
+RestartSec=15min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/timora
+ProtectHome=yes
+PrivateTmp=yes

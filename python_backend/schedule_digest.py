@@ -1,4 +1,18 @@
-"""Рассылка расписания в Telegram и ВК."""
+"""
+Ежедневная рассылка «пары на сегодня» в чат с ботом Timora (Telegram / ВКонтакте).
+
+Студент включает её в профиле мини-аппа. Каждое утро (по умолчанию в 7:00 по Новосибирску),
+если в этот день есть пары, бот присылает текстом: какая пара, во сколько и где.
+В дни без пар ничего не приходит.
+
+Надёжность:
+- день «забирается» атомарным UPDATE до отправки, поэтому даже при перезапуске сервиса
+  несколько обработчиков не отправят один дайджест одновременно;
+- при подтверждённом отказе снимаем отметку. При неизвестном результате сохраняем её, чтобы не задвоить сообщение;
+- если источник расписания недоступен, день не забирается и попытка повторится
+  через несколько минут (но только до DIGEST_UNTIL_HOUR — позже расписание уже не нужно);
+- если студент заблокировал бота, подписка выключается, чтобы не долбить API.
+"""
 
 from __future__ import annotations
 
@@ -26,8 +40,8 @@ PLATFORMS = ("telegram", "vk")
 
 _STATE: dict[str, Any] = {"db_path": "", "task": None}
 
-# (platform, user_id, text) -> (ok, blocked). blocked=True — пользователь запретил боту писать.
-Sender = Callable[[str, int, str], Awaitable[tuple[bool, bool]]]
+# None — исход доставки неизвестен. blocked=True — пользователь запретил боту писать.
+Sender = Callable[[str, int, str], Awaitable[tuple[bool | None, bool]]]
 # (group, "dd.mm.yyyy", institution) -> ответ /schedule
 ScheduleFetcher = Callable[[str, str, str], Awaitable[dict[str, Any]]]
 
@@ -100,7 +114,9 @@ def save(platform: str, user_id: int, enabled: bool, institution: str, group: st
             "INSERT INTO schedule_digest(platform, user_id, institution, study_group, enabled, last_sent, updated_at) "
             "VALUES(?,?,?,?,?,?,?) ON CONFLICT(platform, user_id) DO UPDATE SET "
             "institution=excluded.institution, study_group=excluded.study_group, enabled=excluded.enabled, "
-            "last_sent=CASE WHEN excluded.last_sent<>'' THEN excluded.last_sent ELSE schedule_digest.last_sent END, "
+            "last_sent=CASE WHEN excluded.last_sent<>'' THEN excluded.last_sent "
+            "WHEN excluded.institution<>schedule_digest.institution OR excluded.study_group<>schedule_digest.study_group "
+            "THEN '' ELSE schedule_digest.last_sent END, "
             "updated_at=excluded.updated_at",
             (platform, int(user_id), institution or "", (group or "").strip().upper(), 1 if enabled else 0,
              sent_today or "", time.time()),
@@ -116,12 +132,15 @@ def update_target(platform: str, user_id: int, institution: str, group: str) -> 
     if not connection:
         return
     try:
-        values: list[Any] = [(group or "").strip().upper(), time.time()]
-        sql = "UPDATE schedule_digest SET study_group=?, updated_at=?"
-        if institution:
-            sql += ", institution=?"
-            values.append(institution)
-        connection.execute(sql + " WHERE platform=? AND user_id=?", (*values, platform, int(user_id)))
+        normalized = (group or "").strip().upper()
+        connection.execute(
+            "UPDATE schedule_digest SET last_sent=CASE WHEN study_group<>? "
+            "OR (?<>'' AND institution<>?) THEN '' ELSE last_sent END, "
+            "study_group=?, institution=COALESCE(NULLIF(?, ''), institution), updated_at=? "
+            "WHERE platform=? AND user_id=?",
+            (normalized, institution or "", institution or "", normalized, institution or "",
+             time.time(), platform, int(user_id)),
+        )
         connection.commit()
     except sqlite3.Error as error:
         log.warning("digest: update_target failed: %r", error)
@@ -270,7 +289,7 @@ def _blocked(error: Optional[str], markers: tuple[str, ...]) -> bool:
     return any(marker in text for marker in markers)
 
 
-async def send_message(platform: str, user_id: int, text: str, with_off_button: bool = True) -> tuple[bool, bool]:
+async def send_message(platform: str, user_id: int, text: str, with_off_button: bool = True) -> tuple[bool | None, bool]:
     """(доставлено, писать запрещено). Модули ботов импортируем здесь, чтобы не было
     циклического импорта: telegram_link сам обращается к рассылке из кнопки «Не присылать»."""
     import json
@@ -285,14 +304,18 @@ async def send_message(platform: str, user_id: int, text: str, with_off_button: 
             "chat_id": int(user_id), "text": text, "parse_mode": "HTML", "disable_web_page_preview": True,
             "reply_markup": json.dumps({"inline_keyboard": keyboard}),
         })
+        if result is None and error in (None, "Telegram temporarily unavailable"):
+            return None, False
         return result is not None, result is None and _blocked(error, _TG_BLOCKED)
     if platform == "vk":
         import vk_link
 
         result, error = await vk_link.call("messages.send", {
-            "peer_id": int(user_id), "message": text, "dont_parse_links": 1,
+            "peer_id": int(user_id), "message": text, "dont_parse_links": 1, "disable_mentions": 1,
             "random_id": int(time.time() * 1000) % 2_000_000_000,
         }, token=vk_link.group_token())
+        if result is None and error in (None, "VK временно недоступен"):
+            return None, False
         return result is not None, result is None and _blocked(error, _VK_BLOCKED)
     return False, False
 
@@ -303,7 +326,7 @@ async def lessons_for(fetch: ScheduleFetcher, institution: str, group: str, day:
     if not isinstance(payload, dict) or not isinstance(payload.get("lessons"), list):
         raise RuntimeError("schedule payload without lessons")
     if payload.get("source") == "soon":
-        return []
+        raise RuntimeError("schedule source unavailable")
     return normalize_lessons(payload["lessons"])
 
 
@@ -313,7 +336,7 @@ def _due(today: str) -> list[sqlite3.Row]:
         return []
     try:
         return connection.execute(
-            "SELECT platform, user_id, institution, study_group, last_sent FROM schedule_digest "
+            "SELECT platform, user_id, institution, study_group, last_sent, updated_at FROM schedule_digest "
             "WHERE enabled=1 AND study_group<>'' AND last_sent<>? ORDER BY institution, study_group",
             (today,),
         ).fetchall()
@@ -330,8 +353,8 @@ def _claim(row: sqlite3.Row, today: str) -> bool:
     try:
         cursor = connection.execute(
             "UPDATE schedule_digest SET last_sent=? WHERE platform=? AND user_id=? AND enabled=1 AND last_sent<>? "
-            "AND institution=? AND study_group=?",
-            (today, row["platform"], row["user_id"], today, row["institution"], row["study_group"]),
+            "AND institution=? AND study_group=? AND updated_at=?",
+            (today, row["platform"], row["user_id"], today, row["institution"], row["study_group"], row["updated_at"]),
         )
         connection.commit()
         return cursor.rowcount == 1
@@ -339,13 +362,17 @@ def _claim(row: sqlite3.Row, today: str) -> bool:
         connection.close()
 
 
-def _disable(platform: str, user_id: int) -> None:
+def _reject(row: sqlite3.Row, today: str, blocked: bool) -> None:
     connection = _connection()
     if not connection:
         return
     try:
-        connection.execute("UPDATE schedule_digest SET enabled=0, updated_at=? WHERE platform=? AND user_id=?",
-                           (time.time(), platform, int(user_id)))
+        connection.execute(
+            "UPDATE schedule_digest SET enabled=?, last_sent=?, updated_at=? "
+            "WHERE platform=? AND user_id=? AND last_sent=? AND updated_at=?",
+            (int(not blocked), row["last_sent"], time.time(), row["platform"],
+             row["user_id"], today, row["updated_at"]),
+        )
         connection.commit()
     finally:
         connection.close()
@@ -384,14 +411,20 @@ async def run_once(fetch: ScheduleFetcher, send: Sender, short_name: Callable[[s
                                  rich=row["platform"] == "telegram")
             if not _claim(row, today):
                 continue
-            ok, blocked = await send(row["platform"], int(row["user_id"]), text)
+            try:
+                ok, blocked = await send(row["platform"], int(row["user_id"]), text)
+            except Exception as error:
+                log.warning("digest: исход доставки неизвестен (%s)", type(error).__name__)
+                ok, blocked = None, False
         if ok:
             stats["sent"] += 1
         elif blocked:
             stats["blocked"] += 1
-            _disable(row["platform"], row["user_id"])
+            _reject(row, today, blocked=True)
         else:
             stats["failed"] += 1
+            if ok is False:
+                _reject(row, today, blocked=False)
         await asyncio.sleep(pause)      # лимиты API ботов: не больше ~20 сообщений в секунду
     if any(stats.values()):
         log.info("digest %s: %s", today, stats)

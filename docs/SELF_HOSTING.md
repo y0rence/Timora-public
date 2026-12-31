@@ -195,6 +195,22 @@ sudo journalctl -u timora-usue.service -n 40 --no-pager
 
 СибГУТИ использует [отдельный импортёр](../python_backend/sibsutis_sync.py) для плана, фактических изменений и экзаменов. Для запуска нужны разрешённый аккаунт импортёра, `EIOS_SYNC_LOGIN`, подключённые учётные данные этого аккаунта, сохранённые в БД Timora, и действующий доступ к источнику. Используйте тот же `DB_PATH` и ключ данных, что у API. Если доступ вуз ограничил, храните последний успешный снимок и при необходимости согласуйте доступ с вузом.
 
+### Пересдачи СибГУТИ
+
+График пересдач загружается отдельно от пар и экзаменов. Таймер проверяет список листов каждый день в 07:20 по Новосибирску. Если один из листов временно недоступен, API продолжает читать последний успешный снимок. По умолчанию снимок хранится рядом с `DB_PATH`. Для своего общедоступного источника задайте `RETAKES_DOC_ID` в `timora.env`.
+
+```bash
+sudo install -m 0644 /opt/timora/app/deploy/self-host/timora-retakes.service /etc/systemd/system/
+sudo install -m 0644 /opt/timora/app/deploy/self-host/timora-retakes.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl start timora-retakes.service
+sudo systemctl enable --now timora-retakes.timer
+systemctl list-timers timora-retakes.timer
+sudo journalctl -u timora-retakes.service -n 20 --no-pager
+```
+
+Если данные расположены отдельно от `/var/lib/timora`, укажите их каталог в `ReadWritePaths` службы. Для первого запуска создайте этот каталог с владельцем `timora`.
+
 [Схема парсеров и обновлений](PARSERS.md)
 
 ## 7. Подключите Telegram и ВК

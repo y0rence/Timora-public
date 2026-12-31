@@ -40,14 +40,14 @@ async def notify(user_id: str, text: str) -> bool:
     delivered = False
     if profile.get("telegramId"):
         try:
-            await telegram_link.send_message(int(profile["telegramId"]), html.escape(text))
-            delivered = True
+            delivered = bool(await telegram_link.send_message(int(profile["telegramId"]), html.escape(text)))
         except Exception as error:  # noqa: BLE001 — сбой отправки не должен ронять ответ мини-аппа
             log.warning("teacher: telegram notice failed: %r", error)
     if profile.get("vkId"):
         try:
-            await vk_link.send(int(profile["vkId"]), text, await asyncio.to_thread(vk_keyboard, int(profile["vkId"])))
-            delivered = True
+            accepted = await vk_link.send(int(profile["vkId"]), text,
+                                          await asyncio.to_thread(vk_keyboard, int(profile["vkId"])))
+            delivered = bool(accepted) or delivered
         except Exception as error:  # noqa: BLE001
             log.warning("teacher: vk notice failed: %r", error)
     return delivered

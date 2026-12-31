@@ -50,6 +50,7 @@ class RolesTestCase(unittest.TestCase):
 
         async def send_message(chat_id, text, keyboard=None):
             self.sent.append((chat_id, text, keyboard))
+            return True
 
         async def send_welcome(chat_id):
             self.welcomes.append((chat_id, telegram_link.welcome_keyboard(cabinet=roles.is_leader_tg(chat_id))))

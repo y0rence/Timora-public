@@ -123,6 +123,27 @@ class RunOnceTests(DigestTestCase):
         send.assert_not_awaited()
         self.assertEqual(self.run_once(AsyncMock(return_value={"lessons": LESSONS}), send, moment(7, 5))["sent"], 1)
         self.assertIn("АВТ-421", send.await_args.args[2])
+    def test_confirmed_rejection_retries_but_unknown_delivery_does_not(self):
+        schedule_digest.save("telegram", 1, True, "sibsutis", "ИП-514")
+        schedule_digest.save("telegram", 2, True, "sibsutis", "ИП-514")
+        fetch = AsyncMock(return_value={"lessons": LESSONS})
+        send = AsyncMock(side_effect=[(False, False), OSError("test"), (True, False)])
+        self.assertEqual(self.run_once(fetch, send, moment(7))["failed"], 2)
+        self.assertEqual(self.run_once(fetch, send, moment(7, 5))["sent"], 1)
+        self.assertEqual(send.await_args.args[1], send.await_args_list[0].args[1])
+
+    def test_old_delivery_result_does_not_disable_new_selection(self):
+        schedule_digest.save("telegram", 1, True, "sibsutis", "ИП-514")
+
+        async def send(*args):
+            schedule_digest.update_target("telegram", 1, "nstu", "АВТ-421")
+            return False, True
+
+        fetch = AsyncMock(return_value={"lessons": LESSONS})
+        self.run_once(fetch, send, moment(7))
+        self.assertTrue(schedule_digest.status("telegram", 1)["enabled"])
+        self.assertEqual(self.run_once(fetch, AsyncMock(return_value=(True, False)), moment(7, 5))["sent"], 1)
+
     def test_blocked_bot_disables_subscription(self):
         schedule_digest.save("telegram", 1, True, "sibsutis", "ИП-514")
         self.run_once(AsyncMock(return_value={"lessons": LESSONS}), AsyncMock(return_value=(False, True)), moment(7))

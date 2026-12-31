@@ -333,7 +333,7 @@ async def is_subscribed(user_id: int) -> Optional[bool]:
     return None
 
 
-async def send_message(chat_id: int, text: str, keyboard: Optional[list] = None) -> None:
+async def send_message(chat_id: int, text: str, keyboard: Optional[list] = None) -> bool:
     params: dict[str, Any] = {
         "chat_id": chat_id,
         "text": text,
@@ -342,7 +342,7 @@ async def send_message(chat_id: int, text: str, keyboard: Optional[list] = None)
     }
     if keyboard:
         params["reply_markup"] = json.dumps({"inline_keyboard": keyboard})
-    await _call("sendMessage", params)
+    return await _call("sendMessage", params) is not None
 
 
 async def answer_callback(callback_id: str, text: str) -> None:

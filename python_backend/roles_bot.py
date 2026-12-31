@@ -102,18 +102,17 @@ async def notify(user_id: str, text: str, menu: bool = False) -> bool:
     delivered = False
     if card["telegramId"]:
         try:
-            await telegram_link.send_message(int(card["telegramId"]), text)
-            if menu:
+            delivered = await telegram_link.send_message(int(card["telegramId"]), text)
+            if menu and delivered:
                 await telegram_link.send_welcome(int(card["telegramId"]))
-            delivered = True
         except Exception as error:
             log.warning("roles: telegram notice failed: %r", error)
     if card["vkId"]:
         try:
             plain = text.replace("<b>", "").replace("</b>", "")
-            await vk_link.send(int(card["vkId"]), html.unescape(plain),
-                               await asyncio.to_thread(vk_keyboard, int(card["vkId"])))
-            delivered = True
+            delivered_vk = await vk_link.send(int(card["vkId"]), html.unescape(plain),
+                                              await asyncio.to_thread(vk_keyboard, int(card["vkId"])))
+            delivered = delivered or delivered_vk
         except Exception as error:
             log.warning("roles: vk notice failed: %r", error)
     return delivered

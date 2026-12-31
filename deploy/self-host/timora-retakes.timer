@@ -1,0 +1,9 @@
+[Unit]
+Description=Timora: ежедневная проверка пересдач СибГУТИ
+
+[Timer]
+OnCalendar=*-*-* 07:20:00 Asia/Novosibirsk
+Persistent=true
+
+[Install]
+WantedBy=timers.target

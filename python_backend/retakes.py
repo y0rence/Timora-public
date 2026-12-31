@@ -23,8 +23,12 @@ https://docs.google.com/spreadsheets/d/<DOC>/htmlview
 """
 from __future__ import annotations
 
+import argparse
+import asyncio
 import csv
+import fcntl
 import hashlib
+from html import unescape
 import io
 import json
 import logging
@@ -32,6 +36,8 @@ import os
 import re
 import time
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any, Optional
 
 import httpx
@@ -43,7 +49,10 @@ BASE = f"https://docs.google.com/spreadsheets/d/{DOC_ID}"
 URL = f"{BASE}/gviz/tq?tqx=out:csv"
 SHEETS_URL = f"{BASE}/htmlview"
 _TTL = 1800.0
+_SNAPSHOT = Path(os.environ.get("RETAKES_SNAPSHOT_PATH", Path(os.environ.get("DB_PATH") or
+                                                            "/opt/timora/data/native.sqlite3").with_name("retakes_snapshot.json")))
 _CACHE: dict[str, Any] = {"rows": [], "expires": 0.0, "sheets": []}
+_LOAD_LOCK = asyncio.Lock()
 HISTORY_DAYS = 21
 _NSK = timezone(timedelta(hours=7))
 
@@ -55,6 +64,7 @@ _RANGE_RE = re.compile(
     re.UNICODE,
 )
 _DATE_RE = re.compile(r"(\d{1,2})\s*[./]\s*(\d{1,2})\s*[./]\s*(\d{4}|\d{2})(?!\d)")
+_ISO_DATE_RE = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)")
 _TIME_RE = re.compile(r"(?<!\d)(\d{1,2})\s*[.:]\s*(\d{2})(?!\d)")
 _FOR_RE = re.compile(r"(.+?)\s+для\s+((?:[А-ЯЁA-Z]{1,4}\s*[-–—]?\s*\d{3,4}[,\s]*)+)", re.UNICODE)
 
@@ -109,8 +119,7 @@ def expand_groups(cell: str) -> list[str]:
             out.append(f"{prefix.upper()}-{str(number).zfill(width)}")
 
     # Одиночные группы: берём всё, что осталось за пределами диапазонов.
-    without_ranges = _RANGE_RE.sub(" ", text)
-    for prefix, number in _GROUP_RE.findall(without_ranges):
+    for prefix, number in _GROUP_RE.findall(text):
         out.append(f"{prefix.upper()}-{number}")
 
     seen: set[str] = set()
@@ -136,6 +145,12 @@ def teacher_from(cell: str) -> str:
 
 def parse_day(text: str) -> Optional[date]:
     """«28.09.2026», «24/09/26», «29.9.2026» → дата; не дата — None."""
+    iso = _ISO_DATE_RE.search(text or "")
+    if iso:
+        try:
+            return date.fromisoformat(iso.group())
+        except ValueError:
+            return None
     found = _DATE_RE.search(text or "")
     if not found:
         return None
@@ -165,7 +180,7 @@ def pick_for_group(text: str, group: str) -> str:
             return _clean(match.group(1).strip(" ,;"))
     rest = text[matches[-1].end():] if matches else ""
     rest = _clean(re.sub(r"^[\s,;]*остальным\s*", "", rest, flags=re.I))
-    return rest or text
+    return rest if matches else text
 
 
 def _columns(header: list[str]) -> dict[str, int]:
@@ -272,14 +287,14 @@ def _finish(row: dict[str, Any], group: str = "") -> dict[str, Any]:
     shown_time = ""
     source = row_time or ""
     if not source and when:                       # старый формат: «Дата, время» одной ячейкой
-        source = _DATE_RE.sub(" ", when)
+        source = _ISO_DATE_RE.sub(" ", _DATE_RE.sub(" ", when)) if day else ""
     times = _TIME_RE.findall(source)
-    if len(times) == 1:
+    if len(times) == 1 and int(times[0][0]) < 24 and int(times[0][1]) < 60:
         shown_time = f"{int(times[0][0]):02d}:{times[0][1]}"
         rest = _clean(_TIME_RE.sub(" ", source, count=1)).strip(" ,;-")
         if rest and not room and row_time:        # «17:25 корп. 5 ауд.320» — остаток это аудитория
             room = rest
-    elif source:
+    elif len(times) > 1 and all(int(hour) < 24 and int(minute) < 60 for hour, minute in times):
         shown_time = _clean(source)               # «с 8.00 до 17.00»
     shown_date = day.strftime("%d.%m.%Y") if day else _clean(when)
     return {
@@ -297,20 +312,24 @@ def _today() -> date:
 
 
 def _active(item: dict[str, Any], today: date) -> bool:
-    """Без даты — ещё назначат; с датой — не раньше вчерашнего дня."""
-    return not item["day"] or item["day"] >= (today - timedelta(days=1)).isoformat()
+    """Прошедшие даты доступны в истории, старые записи без даты не считаются предстоящими."""
+    if item["day"]:
+        return item["day"] >= today.isoformat()
+    years = re.findall(r"\b20\d{2}\b", item.get("session", ""))
+    return not years or int(years[-1]) >= today.year
 
 
 def _sheets_from(html: str) -> list[tuple[str, str]]:
     """Листы таблицы из htmlview: (gid, название)."""
-    found = re.findall(r'items\.push\(\{name:\s*"([^"]*)",[^}]*?gid:\s*"(\d+)"', html or "")
+    found = re.findall(r'items\.push\(\{\s*name:\s*"((?:\\.|[^"\\])*)",.*?\bgid:\s*"?(\d+)"?',
+                       html or "", re.S)
     seen: dict[str, str] = {}
     for name, gid in found:
         try:
             title = json.loads(f'"{name}"')          # строка из скрипта: «\/», «\u0442»
         except ValueError:
             title = name.replace("\\/", "/")
-        seen.setdefault(gid, title)
+        seen.setdefault(gid, unescape(title))
     return [(gid, name) for gid, name in seen.items()]
 
 
@@ -319,43 +338,82 @@ def _gids_from(html: str) -> list[str]:
 
 
 async def _sheets(client: httpx.AsyncClient) -> list[tuple[str, str]]:
-    configured = [gid.strip() for gid in os.environ.get("RETAKES_GIDS", "").split(",") if gid.strip()]
-    if configured:
-        return [(gid, "") for gid in configured]
+    response = await client.get(SHEETS_URL)
+    response.raise_for_status()
+    sheets = _sheets_from(response.text)
+    if not sheets:
+        raise ValueError("Таблица не вернула список листов пересдач")
+    return sheets
+
+
+def _read_snapshot(path: Path) -> dict[str, Any] | None:
     try:
-        response = await client.get(SHEETS_URL)
-        if response.status_code == 200:
-            sheets = _sheets_from(response.text)
-            if sheets:
-                _CACHE["sheets"] = sheets
-                return sheets
-    except Exception as error:
-        log.warning("retakes: список листов не загрузился: %r", error)
-    return _CACHE["sheets"] or [("", "")]    # лист по умолчанию, если листы узнать не удалось
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data.get("rows"), list) and isinstance(data.get("saved_at"), (int, float)):
+            return data
+    except (OSError, AttributeError, ValueError):
+        pass
+    return None
+
+
+async def _fetch() -> dict[str, Any]:
+    async with httpx.AsyncClient(timeout=25, follow_redirects=True) as client:
+        sheets = await _sheets(client)
+        rows: list[dict[str, Any]] = []
+        for gid, name in sheets:
+            response = await client.get(URL, params={"tqx": "out:csv", "gid": gid})
+            response.raise_for_status()
+            if response.text.lstrip().startswith("<") or not response.text.strip():
+                raise ValueError(f"Лист {gid} не вернул CSV")
+            parsed = parse(response.text)
+            header = next(csv.reader(io.StringIO(response.text)), [])
+            if not parsed and "groups" not in _columns(header):
+                raise ValueError(f"Лист {gid} вернул неизвестную структуру")
+            title = session_title(name)
+            rows.extend(dict(row, session=title) for row in parsed if row["groups"])
+        if not rows:
+            raise ValueError("В таблице не распознана ни одна пересдача")
+        return {"rows": rows, "saved_at": time.time(), "sheets": sheets}
 
 
 async def _load(force: bool = False) -> list[dict[str, Any]]:
     now = time.time()
-    if not force and _CACHE["rows"] and _CACHE["expires"] > now:
+    if not force and _CACHE["expires"] > now:
         return _CACHE["rows"]
-    rows: list[dict[str, Any]] = []
-    try:
-        async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
-            for gid, name in await _sheets(client):
-                response = await client.get(URL + (f"&gid={gid}" if gid else ""))
-                if response.status_code != 200 or not response.text:
-                    log.warning("retakes: лист %s — HTTP %s", gid or "default", response.status_code)
-                    continue
-                title = session_title(name)
-                for row in parse(response.text):
-                    row["session"] = title
-                    rows.append(row)
-    except Exception as error:
-        log.warning("retakes: таблица не загрузилась: %r", error)
-        return _CACHE["rows"]              # отдаём прошлые данные, если они были
-    if rows:
-        _CACHE.update({"rows": rows, "expires": now + _TTL})
-    return rows or _CACHE["rows"]
+    async with _LOAD_LOCK:
+        if not force and _CACHE["expires"] > time.time():
+            return _CACHE["rows"]
+        stored = await asyncio.to_thread(_read_snapshot, _SNAPSHOT)
+        if not force and stored is not None:
+            _CACHE.update(stored, expires=time.time() + 60)
+        else:
+            try:
+                data = await _fetch()
+            except (httpx.HTTPError, ValueError) as error:
+                log.warning("retakes: не удалось обновить таблицу (%s)", type(error).__name__)
+                if stored is not None:
+                    _CACHE.update(stored)
+                _CACHE["expires"] = time.time() + 300
+            else:
+                _CACHE.update(data, expires=time.time() + _TTL)
+        return _CACHE["rows"]
+
+
+def refresh_snapshot(path: Path) -> dict[str, Any]:
+    """Снимок заменяется только после чтения всех листов."""
+    with path.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data = asyncio.run(_fetch())
+        name = None
+        try:
+            with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as tmp:
+                name = Path(tmp.name)
+                json.dump(data, tmp, ensure_ascii=False)
+            os.replace(name, path)
+        finally:
+            if name is not None:
+                name.unlink(missing_ok=True)
+        return data
 
 
 async def for_group(group: str, history: bool = False) -> list[dict[str, Any]]:
@@ -395,3 +453,11 @@ def sessions_of(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 async def all_rows() -> list[dict[str, Any]]:
     return await _load()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Обновить снимок расписания пересдач")
+    parser.add_argument("--snapshot", type=Path, default=_SNAPSHOT)
+    data = refresh_snapshot(parser.parse_args().snapshot)
+    print(json.dumps({"rows": len(data["rows"]), "sheets": len(data["sheets"]),
+                      "sessions": sorted({row["session"] for row in data["rows"]})}, ensure_ascii=False))

@@ -5,6 +5,7 @@ import android.app.Application
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +16,7 @@ import com.timora.nativeapp.data.TimoraApi
 import com.timora.nativeapp.data.json
 import com.timora.nativeapp.data.minutes
 import org.json.JSONArray
+import org.json.JSONObject
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -28,15 +30,36 @@ import java.time.ZonedDateTime
 class RetakeBells(private val api: TimoraApi, private val app: Application) {
     var keys by mutableStateOf<Set<String>>(emptySet()); private set
     private var loadedGroup = ""
+    private var selectedGroup = ""
+    private var revision = 0L
+    private val updating = mutableSetOf<String>()
 
     fun isOn(retake: Retake) = retake.key.isNotEmpty() && retake.key in keys
 
     /** Выход из аккаунта: подписки серверные и принадлежат аккаунту, следующему студенту той же группы они не нужны. */
-    fun reset() { keys = emptySet(); loadedGroup = "" }
+    fun reset() {
+        RetakeReminders.clear(app)
+        keys = emptySet()
+        loadedGroup = ""
+        selectedGroup = ""
+        revision++
+    }
 
     suspend fun load(group: String) {
-        if (group.isBlank() || (group == loadedGroup && keys.isNotEmpty())) return
-        val response = runCatching { api.app("retakes/subscriptions", json("group" to group)) }.getOrNull() ?: return
+        if (group != selectedGroup) {
+            selectedGroup = group
+            loadedGroup = ""
+            keys = emptySet()
+            revision++
+        }
+        if (group.isBlank() || group == loadedGroup) return
+        val current = revision
+        val response = try {
+            api.app("retakes/subscriptions", json("group" to group), readOnly = true)
+        } catch (_: ApiException) {
+            return
+        }
+        if (current != revision) return
         val list = response.optJSONArray("keys") ?: JSONArray()
         loadedGroup = group
         keys = (0 until list.length()).map { list.optString(it) }.toSet()
@@ -45,28 +68,63 @@ class RetakeBells(private val api: TimoraApi, private val app: Application) {
     /** Включить или выключить напоминание. Возвращает текст для подсказки. */
     suspend fun toggle(retake: Retake, group: String): String {
         val key = retake.key.ifEmpty { return "Обновите список пересдач" }
+        if (group != loadedGroup) load(group)
+        if (group.isBlank() || group != loadedGroup) return "Не удалось загрузить напоминания"
+        val current = revision
+        if (!updating.add(key)) return "Сохраняем напоминание…"
         val on = key !in keys
         keys = if (on) keys + key else keys - key
         try {
             api.app("retakes/subscribe", json("group" to group, "key" to key, "on" to on))
         } catch (e: ApiException) {
-            keys = if (on) keys - key else keys + key
+            if (current == revision) keys = if (on) keys - key else keys + key
             return e.message
+        } finally {
+            updating.remove(key)
         }
-        if (!on) { RetakeReminders.cancel(app, key); return "Напоминание выключено" }
-        val local = RetakeReminders.schedule(app, retake)
-        return if (local > 0 || !LessonReminders.canNotify(app)) {
-            if (LessonReminders.canNotify(app)) "Напомню накануне вечером и за пару часов — здесь и в боте"
-            else "Напомню в боте. Уведомления Timora на телефоне выключены — включите их в настройках Android"
-        } else "Напомню в боте накануне вечером и за пару часов"
+        if (!on) {
+            RetakeReminders.cancel(app, key)
+            return "Напоминание выключено"
+        }
+        if (current != revision) return "Подписка обновлена"
+        val local = RetakeReminders.remember(app, retake)
+        return when {
+            !LessonReminders.canNotify(app) -> "Подписка сохранена. Уведомления приложения выключены в Android."
+            local > 0 -> "Напоминания включены в приложении и в боте"
+            else -> "Подписка в боте сохранена"
+        }
     }
 }
 
 object RetakeReminders {
     private const val BASE_CODE = 8_000
     private const val EVENING_HOUR = 18
-    /** Время пересдачи — в поясе выбранного вуза, где процесс и работает (TimoraZone), а не в жёстком Новосибирске. */
-    private val zone: ZoneId get() = ZoneId.systemDefault()
+    // Источник пересдач СибГУТИ сообщает местное время Новосибирска.
+    private val zone: ZoneId = ZoneId.of("Asia/Novosibirsk")
+    private fun saved(context: Context): SharedPreferences? =
+        context.getSharedPreferences("timora.retake.alarms", Context.MODE_PRIVATE)
+
+    fun remember(context: Context, retake: Retake): Int {
+        val snapshot = json("key" to retake.key, "discipline" to retake.discipline, "day" to retake.day,
+            "time" to retake.time, "room" to retake.room)
+        saved(context)?.edit()?.putString(retake.key, snapshot.toString())?.apply()
+        return schedule(context, retake, ZonedDateTime.now(zone))
+    }
+
+    fun restore(context: Context) {
+        for ((key, raw) in saved(context)?.all.orEmpty()) {
+            val entry = runCatching { JSONObject(raw as String) }.getOrNull() ?: continue
+            val now = ZonedDateTime.now(zone)
+            val retake = Retake.from(entry)
+            val day = runCatching { LocalDate.parse(retake.day) }.getOrNull()
+            if (day == null || day.isBefore(now.toLocalDate())) cancel(context, key)
+            else schedule(context, retake, now)
+        }
+    }
+
+    fun clear(context: Context) {
+        saved(context)?.all.orEmpty().keys.forEach { cancel(context, it) }
+    }
 
     /** Номера будильников по ключу пересдачи: накануне — чётный, за два часа — нечётный. */
     internal fun code(key: String, soon: Boolean) = BASE_CODE + (key.hashCode() and 0x3FFF) * 2 + if (soon) 1 else 0
@@ -86,10 +144,10 @@ object RetakeReminders {
     }
 
     /** Накануне в 18:00 и за 2 часа до начала (null — время пересдачи ещё не назначено). */
-    internal fun alarmTimes(day: LocalDate, time: String): Pair<ZonedDateTime, ZonedDateTime?> {
+    internal fun alarmTimes(day: LocalDate, time: String, eventZone: ZoneId = zone): Pair<ZonedDateTime, ZonedDateTime?> {
         val startMinutes = minutes(time)
-        val starts = ZonedDateTime.of(day.atStartOfDay(), zone).plusMinutes((startMinutes ?: 9 * 60).toLong())
-        return ZonedDateTime.of(day.minusDays(1).atTime(EVENING_HOUR, 0), zone) to if (startMinutes != null) starts.minusHours(2) else null
+        val starts = ZonedDateTime.of(day.atStartOfDay(), eventZone).plusMinutes((startMinutes ?: 9 * 60).toLong())
+        return ZonedDateTime.of(day.minusDays(1).atTime(EVENING_HOUR, 0), eventZone) to if (startMinutes != null) starts.minusHours(2) else null
     }
 
     /** Накануне в 18:00 и за 2 часа (если известно время) — по поясу вуза. Возвращает, сколько поставлено. */
@@ -99,7 +157,7 @@ object RetakeReminders {
         LessonReminders.ensureChannel(context)
         val alarms = context.getSystemService(AlarmManager::class.java) ?: return 0
         val exact = Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()
-        val (eveningAt, soonAt) = alarmTimes(day, retake.time)
+        val (eveningAt, soonAt) = alarmTimes(day, retake.time, now.zone)
         val place = listOfNotNull(retake.time.takeIf(String::isNotBlank), retake.room.takeIf(String::isNotBlank)?.let { "ауд. $it" })
             .joinToString(" · ").ifEmpty { "Время уточните на кафедре" }
         val plans = buildList {
@@ -123,6 +181,7 @@ object RetakeReminders {
     }
 
     fun cancel(context: Context, key: String) {
+        saved(context)?.edit()?.remove(key)?.apply()
         val alarms = context.getSystemService(AlarmManager::class.java) ?: return
         for (soon in listOf(false, true)) {
             val id = alarm(key, soon)

@@ -194,6 +194,9 @@ final class AppStore {
 
     /// Пересдачи из общей таблицы вуза — они есть и без подключённого ЭИОС.
     var retakes: [Retake] = []
+    @ObservationIgnored private var retakesGroup = ""
+    @ObservationIgnored private var retakesFetchedAt = Date.distantPast
+    @ObservationIgnored private var retakesRequest = UUID()
     /// Текущая минута. Экраны, которым важно время («через 5 мин», «Идёт сейчас»), читают её —
     /// с @Observable раз в минуту перерисовываются только они, а не все 28 экранов приложения.
     private(set) var clockMinute = TimoraClock.currentMinutes()
@@ -2848,13 +2851,25 @@ extension AppStore {
     func timoraLoadRetakes(force: Bool = false) async {
         guard !group.isEmpty, currentInstitution.id == AcademicInstitution.sibsutisID else {
             retakes = []
+            retakesGroup = ""
+            retakesFetchedAt = .distantPast
+            retakesRequest = UUID()
             return
         }
-        if !force, !retakes.isEmpty { return }
         let requested = group
-        guard let fresh = try? await api.retakes(group: requested) else { return }
-        guard group == requested else { return }   // группу успели сменить
+        if retakesGroup != requested {
+            retakes = []
+            retakesGroup = requested
+            retakesFetchedAt = .distantPast
+        }
+        if !force, Date().timeIntervalSince(retakesFetchedAt) < 10 * 60 { return }
+        let request = UUID()
+        retakesRequest = request
+        guard let fresh = try? await api.retakes(group: requested),
+              !Task.isCancelled, retakesRequest == request, group == requested,
+              currentInstitution.id == AcademicInstitution.sibsutisID else { return }
         retakes = fresh
+        retakesFetchedAt = Date()
     }
 
     /// Пересдачи, у которых уже назначены дата и время.

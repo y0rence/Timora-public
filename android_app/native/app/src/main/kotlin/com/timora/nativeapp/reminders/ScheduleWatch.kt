@@ -218,6 +218,7 @@ class BootReceiver : BroadcastReceiver() {
                 ScheduleWatch.restoreAfterBoot(store, ScheduleRepository(this, store, fetch = { emptyList() }),
                     reschedule = { today, tomorrow, lead, enabled -> LessonReminders.reschedule(context, today, tomorrow, lead, enabled) },
                     widgets = { com.timora.nativeapp.widget.WidgetTicker.schedule(context) })
+                RetakeReminders.restore(context)
             } finally { pending.finish() }
         }
     }

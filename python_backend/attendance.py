@@ -551,6 +551,8 @@ def occurrences(days: dict[str, list[Any]]) -> dict[tuple[str, str, str], list[d
         except ValueError:
             continue
         for lesson in lessons or []:
+            if _field(lesson, "status") == "canceled":
+                continue
             name = re.sub(r"\s+", " ", str(_field(lesson, "name") or "")).strip()
             kind = re.sub(r"\s+", " ", str(_field(lesson, "type") or "")).strip()
             if not name or any(word in kind.lower() for word in EXCLUDED_TYPES):

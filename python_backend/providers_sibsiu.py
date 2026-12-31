@@ -53,6 +53,8 @@ _ROOM_RE = re.compile(r"(?<![\w*/])(\d{1,4}[а-яa-z]?\*?\s?(?:ГТ|Гт|БТЛ|
 _TITLE = r"(?i:проф\.?|доц\.?|ст\.\s*п(?:р(?:еп)?)?\.?|с\.\s*п\.?|преп\.?|асс\.?|зав\.\s*каф\.?)"
 _TEACHER_RE = re.compile(
     rf"(?:{_TITLE}\s*)?([А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?\s+[А-ЯЁ]\.\s*(?:[А-ЯЁ]\.?)?)"
+    rf"|(?:{_TITLE}\s*)?([А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?\s+[А-ЯЁ][а-яё]+"
+    rf"\s+[А-ЯЁ][а-яё]+(?:вич|вна)\b)"
     rf"|{_TITLE}\s*([А-ЯЁ][а-яё]{{2,}}(?:-[А-ЯЁ][а-яё]+)?)")
 _TYPE_RE = re.compile(r"(?<![А-ЯЁа-яё])(лек\.|лекция|лекции|лаб\.|лабораторн\w*|практ\.\s*зан\w*|семинар\w*|экз\.?|экзамен|зач[её]т|"
                       r"кур\.\s*проект|курсов\w*\s+(?:проект|работ)\w*)(?![А-ЯЁа-яё])", re.I)
@@ -65,7 +67,7 @@ _SKIP_RE = re.compile(r"^(день(?:\s+самостоятельной\s+раб�
                       r"работы|курсового(?:\s+проектирования)?|проектирования)$", re.I)
 _DAY_DATE_RE = re.compile(r"(\d{1,2})(?:\s*[./]\s*(\d{1,2}))?")
 # «С 16.30 Элективные курсы…» — начало не по звонку (месяца 30 не бывает, значит это время).
-_TIME_FROM_RE = re.compile(r"(?<![\w.])[сСcC]\s*(\d{1,2})[.:]([0-5]\d)(?![\d.])")
+_TIME_FROM_RE = re.compile(r"(?<![\w.])[сСcC]\s*(\d{1,2})([.:])([0-5]\d)(?![\d.])")
 # «История России 26 час. пр», «24 час.лек Обработка…», «Общая геология 24ч» — объём и вид занятий.
 _HOURS_RE = re.compile(r"(?<![\w.])(\d{1,3})\s*ч(?:ас)?\.?\s*(лек|пр|лаб)?\.?(?![А-ЯЁа-яё])", re.I)
 # «Проек деятельность 2 с 11.11», «… 1 до 14.10» — цифра перед сроком — номер подгруппы.
@@ -160,7 +162,7 @@ _SUBGROUP_RE = re.compile(r"(\d)\s*п\s*/\s*гр?\.?", re.I)
 def _teachers_in(text: str) -> list[str]:
     found = []
     for match in _TEACHER_RE.finditer(text):
-        name = sf.one_line(match.group(1) or match.group(2))
+        name = sf.one_line(next(part for part in match.groups() if part))
         if name and name not in found:
             found.append(name)
     return found
@@ -190,8 +192,9 @@ def parse_entry(text: str, first: date, last: date) -> list[dict[str, Any]]:
         text = text.replace(squeezed, phrase)
     notes, hinted_type, hinted_subgroup = [], "", ""
     clock = _TIME_FROM_RE.search(text)
-    if clock and (int(clock.group(1)) > 31 or int(clock.group(2)) > 12):
-        notes.append(f"начало в {int(clock.group(1)):02d}:{clock.group(2)}")
+    time_override = ""
+    if clock and int(clock.group(1)) < 24 and (clock.group(2) == ":" or not 1 <= int(clock.group(3)) <= 12):
+        time_override = f"{int(clock.group(1)):02d}:{clock.group(3)}"
         text = text[:clock.start()] + " " + text[clock.end():]
     hours = _HOURS_RE.search(text)
     if hours:
@@ -209,6 +212,8 @@ def parse_entry(text: str, first: date, last: date) -> list[dict[str, Any]]:
         out = []
         for day_text, room in dated_rooms:
             for entry in parse_entry(f"{stripped} {day_text} {room}", first, last):
+                if time_override:
+                    entry["time_override"] = time_override
                 out.append(entry)
         return out
     text, canceled, cancel_note = sf.cancellations(text, first, last)
@@ -266,7 +271,7 @@ def parse_entry(text: str, first: date, last: date) -> list[dict[str, Any]]:
         return ""
 
     base = {"name": name, "type": type_text, "note": note, "since": since, "until": until, "only": only,
-            "canceled": canceled, "cancel_note": cancel_note}
+            "canceled": canceled, "cancel_note": cancel_note, "time_override": time_override}
     if not parts and len(teachers) >= 2 and len(rooms) >= 2:
         # «доц Никитина А.М 451ГТ / доц Тимофеев А.С 653ГТ»: у каждого преподавателя свой кабинет —
         # отдаём парами «кабинет — преподаватель», общий слой покажет их строками внутри пары.
@@ -470,6 +475,8 @@ def expand(records: list[dict[str, Any]], odd_monday: date) -> tuple[dict[str, d
                                      ru_holidays_between(record["first"], record["last"]) - canceled)
         lesson = {key: record[key] for key in ("start", "end", "name", "type", "teachers", "room", "building", "note",
                                                "subgroup")}
+        if record.get("time_override") and record["time_override"] != lesson["start"]:
+            lesson.update(start=record["time_override"], end="")
         for day in dates:
             item = dict(lesson)
             if day in canceled:

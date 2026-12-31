@@ -21,7 +21,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from html import unescape
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 from provider_support import CrawlClient, Snapshot, Source, ProviderUnavailable, identified_lessons
 
@@ -43,7 +43,7 @@ _TEACHER_BLOCK_RE = re.compile(r"<div class=[\"']Teacher[\"'][^>]*>(.*?)</div>",
 _KIND_RE = re.compile(r"<div class=[\"']small text-muted[\"']>(.*?)</div>", re.S | re.I)
 _ROOM_LINK_RE = re.compile(r"<a[^>]*href=\"[^\"]*/room/", re.I)
 _GROUP_LINK_RE = re.compile(r'<a[^>]*href="/group/([^"/]+)"[^>]*>', re.I)
-_SEMESTER_RE = re.compile(r"\((\d)\s*Семестр\)", re.I)
+_SEMESTER_RE = re.compile(r"\(([12])\s*Семестр\)", re.I)
 # Сайт дописывает к аудитории недели, в которые идёт пара: «2-106 с 8 по 14 нед.», «2-108 7 нед.».
 # Без этого пара разворачивалась на все недели семестра — а идёт она в нескольких.
 _WEEK_SPAN_RE = re.compile(r"с\s*(\d{1,2})\s*по\s*(\d{1,2})\s*нед\.?", re.I)
@@ -137,12 +137,12 @@ def parse(html: str) -> dict[str, Any]:
                 lesson["start"], lesson["end"] = slot_start, slot_end
                 template.setdefault((week_no, weekday), []).append(lesson)
     return {"template": template, "current_week": current_week,
-            "semester": int(semester.group(1)) if semester else 1}
+            "semester": int(semester.group(1)) if semester else None}
 
 
 def expand(parsed: dict[str, Any], today: date) -> dict[str, list[dict[str, str]]]:
     """Шаблон → даты семестра. Без метки текущей недели даты не выдумываем."""
-    if not parsed["current_week"] or not parsed["template"]:
+    if not parsed["current_week"] or not parsed["template"] or parsed["semester"] not in (1, 2):
         return {}
     anchor = today - timedelta(days=today.weekday())
     first, last = _semester_bounds(parsed["semester"], today)
@@ -177,7 +177,7 @@ def _variants(html: str, name: str) -> list[int]:
 def _index_names(html: str) -> list[str]:
     names = []
     for raw in _GROUP_LINK_RE.findall(html):
-        name = unescape(raw).strip()
+        name = unquote(unescape(raw)).strip()
         if name and name not in names:
             names.append(name)
     return names
@@ -185,7 +185,7 @@ def _index_names(html: str) -> list[str]:
 
 def _split_name(group: str) -> tuple[str, int]:
     """«9-ИС304.2» → («9-ИС304», 2); «ПИ51» → («ПИ51», 0)."""
-    match = re.fullmatch(r"(.+)\.(\d)", group)
+    match = re.fullmatch(r"(.+)\.(\d+)", group)
     return (match.group(1), int(match.group(2))) if match else (group, 0)
 
 
@@ -312,9 +312,15 @@ async def crawl(log=print) -> dict[str, Any]:
             try:
                 first_page = await client.request("GET", _page_url(name, 0))
                 variants = _variants(first_page, name)
-                pages = {0: first_page} if len(variants) <= 1 else {1: first_page}
-                for number in variants[1:] if len(variants) > 1 else []:
-                    pages[number] = await client.request("GET", _page_url(name, number))
+                if len(variants) <= 1:
+                    pages = {0: first_page}
+                else:
+                    pages = {}
+                    for number in variants:
+                        try:
+                            pages[number] = await client.request("GET", _page_url(name, number))
+                        except ProviderUnavailable as error:
+                            failed[f"{name}.{number}"] = str(getattr(error, "detail", error))[:120]
                 for number, html in pages.items():
                     dates = expand(parse(html), today)
                     if not dates or not any(dates.values()):

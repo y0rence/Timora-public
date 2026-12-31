@@ -74,12 +74,12 @@ class AuditUiRemindersTest {
         assertEquals(ZoneId.of("Asia/Yekaterinburg"), at.zone)
     }
 
-    @Test fun retakeRemindersFireAtLocalTimeOfTheInstitution() = inZone("Asia/Yekaterinburg") {
+    @Test fun retakeRemindersUseTheSibsutisSourceTimeZone() = inZone("Asia/Yekaterinburg") {
         val (evening, soon) = RetakeReminders.alarmTimes(LocalDate.of(2026, 12, 18), "10:00")
-        assertEquals(Instant.parse("2026-12-17T13:00:00Z"), evening.toInstant()) // накануне в 18:00
-        assertEquals(Instant.parse("2026-12-18T03:00:00Z"), soon!!.toInstant()) // за два часа до 10:00
+        assertEquals(Instant.parse("2026-12-17T11:00:00Z"), evening.toInstant()) // накануне в 18:00
+        assertEquals(Instant.parse("2026-12-18T01:00:00Z"), soon!!.toInstant()) // за два часа до 10:00
         val (onlyEvening, noSoon) = RetakeReminders.alarmTimes(LocalDate.of(2026, 12, 18), "")
-        assertEquals(Instant.parse("2026-12-17T13:00:00Z"), onlyEvening.toInstant()); assertNull(noSoon)
+        assertEquals(Instant.parse("2026-12-17T11:00:00Z"), onlyEvening.toInstant()); assertNull(noSoon)
     }
 
     @Test fun calendarEventsStandAtLocalTimeOfTheInstitution() = inZone("Asia/Yekaterinburg") {

@@ -60,7 +60,8 @@ def campaign_metrics(db_path, owner, order_id=None, *, now=None):
     with closing(sqlite_db.connect(db_path)) as db:
         db.execute("BEGIN")
         periods = db.execute(
-            "SELECT o.id,o.started_at,o.expires_at,COALESCE(MAX(b.active),0) AS running "
+            "SELECT o.id,o.started_at,o.expires_at,o.view_limit,COALESCE(MAX(b.active),0) AS running, "
+            "COALESCE(SUM(b.billable_views),0) AS billable_views "
             "FROM ads_orders o LEFT JOIN ads_creatives c ON c.order_id=o.id "
             "LEFT JOIN promo_banners b ON b.id=c.banner_id "
             f"WHERE {where} AND o.started_at>0 GROUP BY o.id", params,
@@ -112,6 +113,11 @@ def summarize_campaigns(periods, events, identity, days, recent, previous, now):
         if observed < 3:
             continue
         horizon = min(7, remaining / 86_400)
+        expected = forecast[key].views / observed * horizon
+        if row["view_limit"]:
+            available = max(0, row["view_limit"] - row["billable_views"])
+            if expected > available:
+                horizon *= available / expected
         for column in projected:
             projected[column] += getattr(forecast[key], column) / observed * horizon
         projected_orders += 1

@@ -120,6 +120,45 @@ class RetakeReminderTests(unittest.TestCase):
             self.assertEqual(asyncio.run(retake_reminders.run_once(sent, datetime(2026, 10, 29, 8, tzinfo=nsk))), 0)
         self.assertEqual(sent.await_count, 1)
 
+    def test_concurrent_workers_and_changed_start_time(self):
+        async def check():
+            now = datetime(2026, 10, 29, 16, 20, tzinfo=retakes._NSK)
+            sent = []
+            async def send(user, text):
+                sent.append(text)
+                await asyncio.sleep(0.02)
+                return True
+
+            with patch.object(retakes, "for_group", return_value=[self.item]):
+                await retake_reminders.subscribe("u", "ИП-515", self.item["key"], True)
+                first = await asyncio.gather(*(retake_reminders.run_once(send, now) for _ in range(2)))
+                self.assertEqual(sum(first), 1)
+                self.assertEqual(len(sent), 1)
+                self.item.update(time="17:50", date="29.10.2026, 17:50")
+                self.assertEqual(await retake_reminders.run_once(send, now), 1)
+                self.assertIn("17:50", sent[-1])
+                self.assertEqual(await retake_reminders.run_once(send, now), 0)
+        asyncio.run(check())
+
+    def test_failed_delivery_releases_reservation(self):
+        sender = AsyncMock(side_effect=[False, True])
+        with patch.object(retakes, "for_group", return_value=[self.item]):
+            asyncio.run(retake_reminders.subscribe("u", "ИП-515", self.item["key"], True))
+            now = datetime(2026, 10, 28, 19, tzinfo=retakes._NSK)
+            self.assertEqual(asyncio.run(retake_reminders.run_once(sender, now)), 0)
+            self.assertEqual(asyncio.run(retake_reminders.run_once(sender, now)), 1)
+
+    def test_source_failure_without_cache_returns_unavailable_until_retry(self):
+        import native_api
+        with patch.object(retakes, "_read_snapshot", return_value=None), \
+             patch.dict(retakes._CACHE, {"rows": [], "expires": 0}), \
+             patch.object(retakes, "_fetch", AsyncMock(side_effect=httpx.ReadTimeout("test"))) as fetch:
+            for _ in range(2):
+                with self.assertRaises(native_api.HTTPException) as caught:
+                    asyncio.run(native_api.retakes(native_api.RetakesPayload(group="ИП-515")))
+                self.assertEqual(caught.exception.status_code, 503)
+            fetch.assert_awaited_once()
+
     def test_unknown_key_is_refused(self):
         with patch.object(retakes, "for_group", return_value=[self.item]):
             with self.assertRaises(retake_reminders.ReminderError):

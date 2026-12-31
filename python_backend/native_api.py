@@ -4370,7 +4370,10 @@ async def retakes(payload: RetakesPayload) -> dict[str, Any]:
     institution = (payload.institution or institutions.DEFAULT_INSTITUTION).lower()
     if institution != institutions.DEFAULT_INSTITUTION:
         return {"retakes": [], "source": "unsupported"}
-    items = await retakes_service.for_group(payload.group or "", history=payload.history)
+    try:
+        items = await retakes_service.for_group(payload.group or "", history=payload.history)
+    except retakes_service.RetakesUnavailable as error:
+        raise HTTPException(503, str(error), headers={"Retry-After": "300"}) from error
     return {"retakes": items, "sessions": retakes_service.sessions_of(items), "source": "sheet"}
 
 

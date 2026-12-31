@@ -25,6 +25,8 @@
 from __future__ import annotations
 
 import csv
+from collections import Counter
+from zoneinfo import ZoneInfo
 import hashlib
 import hmac
 import io
@@ -455,6 +457,18 @@ def update_student(group: str, student_id: int, subgroup: Optional[str] = None, 
         connection.close()
 
 
+def _short_name(full: str) -> str:
+    return " ".join(full.split()[:2])
+
+
+def _unique_names(rows, key):
+    result = {}
+    for row in rows:
+        name = key(row)
+        result[name] = None if name in result else row
+    return result
+
+
 def link_users(group: str, members: list[dict[str, Any]], institution: str = "sibsutis") -> dict[str, int]:
     """Подтверждённые студенты Timora ↔ строки списка по ФИО.
 
@@ -467,27 +481,26 @@ def link_users(group: str, members: list[dict[str, Any]], institution: str = "si
     try:
         rows = connection.execute("SELECT * FROM att_students WHERE institution=? AND study_group=? AND active=1",
                                   (institution, group)).fetchall()
-        by_full = {row["norm_name"]: row for row in rows}
-        short = {}
-        for row in rows:
-            key = " ".join(row["norm_name"].split(" ")[:2])
-            short[key] = None if key in short else row
-        member_short: dict[str, int] = {}
-        for member in members:
-            key = " ".join(norm_name(member["fullName"]).split(" ")[:2])
-            member_short[key] = member_short.get(key, 0) + 1
-        taken: set[int] = set()
-        for member in members:
-            full = norm_name(member["fullName"])
+        names = {m["userId"]: norm_name(m["fullName"]) for m in members}
+        full_count = Counter(names.values())
+        short_count = Counter(_short_name(name) for name in names.values())
+        by_full = _unique_names(rows, lambda row: row["norm_name"])
+        by_short = _unique_names(rows, lambda row: _short_name(row["norm_name"]))
+        for user_id, full in names.items():
+            if not full or full_count[full] != 1:
+                continue
             row = by_full.get(full)
-            if not row:
-                key = " ".join(full.split(" ")[:2])
-                row = short.get(key) if member_short.get(key) == 1 else None
-            # Одну строку списка занимает один студент: второй с тем же ФИО остаётся без привязки,
-            # иначе он незаметно отбирает строку у первого — бейдж и отметки достанутся не тому.
-            if row and row["id"] not in taken:
-                taken.add(row["id"])
-                links[member["userId"]] = row["id"]
+            short = _short_name(full)
+            if row is None and short_count[short] == 1:
+                candidate = by_short.get(short)
+                if candidate is not None and short in (full, candidate["norm_name"]):
+                    row = candidate
+            if row is not None:
+                links[user_id] = row["id"]
+        # Устаревшая привязка не должна открывать журнал при появлении тёзки.
+        stale = [(r["id"], r["user_id"]) for r in rows if r["user_id"] and links.get(r["user_id"]) != r["id"]]
+        if stale:
+            connection.executemany("UPDATE att_students SET user_id=NULL WHERE id=? AND user_id=?", stale)
         for user_id, student_id in links.items():
             connection.execute("UPDATE att_students SET user_id=NULL WHERE user_id=? AND id<>?", (user_id, student_id))
             connection.execute("UPDATE att_students SET user_id=? WHERE id=?", (user_id, student_id))
@@ -501,12 +514,16 @@ def in_roster(group: str, full_name: str, institution: str = "sibsutis",
               people: Optional[list[dict[str, Any]]] = None) -> bool:
     """Есть ли ФИО в списке группы. people — уже загруженный список (для проверки многих заявок)."""
     key = norm_name(full_name)
-    short = " ".join(key.split(" ")[:2])
-    for student in roster(group, institution) if people is None else people:
-        other = norm_name(student["fullName"])
-        if other == key or " ".join(other.split(" ")[:2]) == short:
-            return True
-    return False
+    if not key:
+        return False
+    short = _short_name(key)
+    students = roster(group, institution) if people is None else people
+    matches = [norm_name(person["fullName"]) for person in students]
+    if key in matches:
+        return matches.count(key) == 1
+    possible = [other for other in matches if _short_name(other) == short]
+    return len(possible) == 1 and short in (key, possible[0])
+
 
 
 # ── Вид таблицы и предметы ──────────────────────────────────────────────────
@@ -629,8 +646,25 @@ def students_for(subject: dict[str, Any], people: list[dict[str, Any]]) -> list[
     return [p for p in people if p["subgroup"] in ("", subject["subgroup"])]
 
 
+def _start_time(entry):
+    value = str(entry.get("start") or "").strip()
+    if not re.fullmatch(r"(?:[01]?\d|2[0-3]):[0-5]\d", value):
+        return None
+    try:
+        return datetime.fromisoformat(f"{entry['date']}T{value.zfill(5)}")
+    except (KeyError, ValueError):
+        return None
+
+
+def _now_nsk():
+    return datetime.now(ZoneInfo("Asia/Novosibirsk")).replace(tzinfo=None)
+
+
 def held(subject: dict[str, Any], today: date) -> list[dict[str, str]]:
-    return [entry for entry in subject["occurrences"] if entry["date"] <= today.isoformat()]
+    # Для прошедших дат журнал целиком, для текущей — до начала соответствующей пары.
+    cutoff = min(_now_nsk(), datetime.combine(today, datetime.max.time()))
+    return [entry for entry in subject["occurrences"]
+            if (start := _start_time(entry)) is not None and start <= cutoff]
 
 
 def _marks(connection: sqlite3.Connection, subject_id: int) -> dict[tuple[str, str, int], str]:
@@ -677,8 +711,11 @@ def journal(group: str, subject: dict[str, Any], people: list[dict[str, Any]], t
             "upcoming": len(subject["occurrences"]) - len(columns)}
 
 
-def _valid_occurrence(subject: dict[str, Any], day: str, start: str, today: date) -> None:
-    if not any(c["date"] == day and c["start"] == start for c in held(subject, today)):
+def _valid_occurrence(subject: dict[str, Any], day: str, start: str, today: date, *, checkin=False) -> None:
+    # Самостоятельная отметка разрешена за 10 минут до пары, окно проверено в check_in.
+    entries = subject["occurrences"] if checkin else held(subject, today)
+    if day > today.isoformat() or not any(c.get("date") == day and c.get("start") == start
+                                         and _start_time(c) is not None for c in entries):
         raise AttendanceError("Такой пары в расписании нет или она ещё не прошла.")
 
 
@@ -688,7 +725,7 @@ def set_mark(group: str, subject: dict[str, Any], day: str, start: str, student_
     """Одна клетка журнала. status «» — очистить."""
     if status not in STATUSES + ("",):
         raise AttendanceError("Неизвестная отметка.")
-    _valid_occurrence(subject, day, start, today)
+    _valid_occurrence(subject, day, start, today, checkin=source != "starosta")
     if student_id not in {p["id"] for p in students_for(subject, people)}:
         raise AttendanceError("Этого студента нет в журнале предмета.")
     connection = _require()
@@ -868,7 +905,9 @@ def effective_mode(subject: dict[str, Any], default: str) -> str:
 
 def window(occurrence: dict[str, str]) -> tuple[datetime, datetime]:
     """Когда можно отметиться на пару (время Новосибирска, без часового пояса)."""
-    start = datetime.fromisoformat(f"{occurrence['date']} {occurrence['start'] or '00:00'}")
+    start = _start_time(occurrence)
+    if start is None:
+        raise AttendanceError("В расписании не указано точное время начала пары.")
     return start - OPEN_BEFORE, start + CLOSE_AFTER
 
 
@@ -1001,7 +1040,7 @@ def my_classes(subjects: list[dict[str, Any]], student: dict[str, Any], now: dat
     classes = []
     for subject in mine:
         for entry in subject["occurrences"]:
-            if entry["date"] != today:
+            if entry.get("date") != today or _start_time(entry) is None:
                 continue
             opens, closes = window(entry)
             mark = marks.get((subject["id"], entry["date"], entry["start"]))
@@ -1018,7 +1057,7 @@ def my_classes(subjects: list[dict[str, Any]], student: dict[str, Any], now: dat
                 "markedBy": mark["source"] if mark else "",
                 "markedAt": mark["at"] if mark else None,
             })
-    classes.sort(key=lambda item: item["start"])
+    classes.sort(key=lambda item: item["opens"])
     return classes
 
 
@@ -1114,7 +1153,7 @@ def today_summary(subjects: list[dict[str, Any]], people: list[dict[str, Any]], 
                 continue
             listed = {p["id"] for p in students_for(subject, people)}
             for entry in subject["occurrences"]:
-                if entry["date"] != today:
+                if entry.get("date") != today or _start_time(entry) is None:
                     continue
                 opens, closes = window(entry)
                 present = {row["student_id"] for row in connection.execute(
@@ -1128,7 +1167,7 @@ def today_summary(subjects: list[dict[str, Any]], people: list[dict[str, Any]], 
                                "present": len(present & listed), "total": len(listed)})
     finally:
         connection.close()
-    result.sort(key=lambda item: item["start"])
+    result.sort(key=lambda item: item["opens"])
     return result
 
 

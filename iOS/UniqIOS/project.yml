@@ -5,8 +5,8 @@ options:
     iOS: "17.0"
 settings:
   base:
-    MARKETING_VERSION: "6.6.6"
-    CURRENT_PROJECT_VERSION: "202612162316"
+    MARKETING_VERSION: "6.6.7"
+    CURRENT_PROJECT_VERSION: "202612311445"
     SWIFT_VERSION: "5.10"
 packages:
   SwiftMath:

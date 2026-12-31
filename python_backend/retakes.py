@@ -349,7 +349,7 @@ async def _sheets(client: httpx.AsyncClient) -> list[tuple[str, str]]:
 def _read_snapshot(path: Path) -> dict[str, Any] | None:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(data.get("rows"), list) and isinstance(data.get("saved_at"), (int, float)):
+        if isinstance(data.get("rows"), list) and data["rows"] and isinstance(data.get("saved_at"), (int, float)):
             return data
     except (OSError, AttributeError, ValueError):
         pass
@@ -376,13 +376,23 @@ async def _fetch() -> dict[str, Any]:
         return {"rows": rows, "saved_at": time.time(), "sheets": sheets}
 
 
+class RetakesUnavailable(Exception):
+    """Нет ни ответа вуза, ни предыдущего снимка."""
+
+
+def _cached_rows():
+    if not _CACHE["rows"]:
+        raise RetakesUnavailable("Не удалось загрузить график пересдач СибГУТИ. Попробуйте позже.")
+    return _CACHE["rows"]
+
+
 async def _load(force: bool = False) -> list[dict[str, Any]]:
     now = time.time()
     if not force and _CACHE["expires"] > now:
-        return _CACHE["rows"]
+        return _cached_rows()
     async with _LOAD_LOCK:
         if not force and _CACHE["expires"] > time.time():
-            return _CACHE["rows"]
+            return _cached_rows()
         stored = await asyncio.to_thread(_read_snapshot, _SNAPSHOT)
         if not force and stored is not None:
             _CACHE.update(stored, expires=time.time() + 60)
@@ -396,7 +406,7 @@ async def _load(force: bool = False) -> list[dict[str, Any]]:
                 _CACHE["expires"] = time.time() + 300
             else:
                 _CACHE.update(data, expires=time.time() + _TTL)
-        return _CACHE["rows"]
+        return _cached_rows()
 
 
 def refresh_snapshot(path: Path) -> dict[str, Any]:

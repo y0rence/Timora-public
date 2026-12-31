@@ -89,7 +89,10 @@ async def subscribe(user_id: str, group: str, key: str, on: bool) -> dict[str, A
             return {"ok": True, "on": False}
     finally:
         connection.close()
-    items = await retakes.for_group(group)
+    try:
+        items = await retakes.for_group(group)
+    except retakes.RetakesUnavailable as error:
+        raise ReminderError(str(error)) from error
     if not any(item["key"] == key for item in items):
         raise ReminderError("Эту пересдачу не нашли в таблице — обновите список.")
     connection = _connection()
@@ -163,7 +166,6 @@ async def run_once(send: Sender, now: Optional[datetime] = None) -> int:
                 by_group[sub["grp"]] = items
             item = by_group[sub["grp"]].get(sub["key"])
             starts = _starts(item) if item else None
-            updates: dict[str, str] = {}
             if item is None or not item.get("day"):
                 # Отсутствие строки не подтверждает отмену. Дата может появиться в следующем снимке.
                 continue
@@ -171,18 +173,13 @@ async def run_once(send: Sender, now: Optional[datetime] = None) -> int:
             if midnight.date() < now.date():
                 _delete(sub["user_id"], sub["key"])
                 continue
-            day = item["day"]
             evening = (midnight - timedelta(days=1)).replace(hour=EVENING_HOUR)
-            if sub["eve_day"] != day and evening <= now < midnight:
-                if await send(sub["user_id"], message(item, soon=False)):
-                    updates["eve_day"] = day
-                    sent += 1
-            if starts is not None and sub["soon_day"] != day and timedelta(0) < starts - now <= SOON:
-                if await send(sub["user_id"], message(item, soon=True)):
-                    updates["soon_day"] = day
-                    sent += 1
-            if updates:
-                _update(sub["user_id"], sub["key"], updates)
+            if evening <= now < midnight:
+                sent += await _deliver_once(send, sub, item, "eve_day")
+            elif starts is not None and timedelta(0) < starts - now <= SOON:
+                sent += await _deliver_once(send, sub, item, "soon_day")
+        except retakes.RetakesUnavailable:
+            break
         except Exception as error:
             # Одна битая запись таблицы вуза (дата, время) не должна останавливать напоминания всем группам.
             log.warning("retake reminders: подписка %s/%s пропущена (%r)", sub["user_id"], sub["key"], error)
@@ -199,17 +196,43 @@ def _delete(user_id: str, key: str) -> None:
             connection.close()
 
 
-def _update(user_id: str, key: str, values: dict[str, str]) -> None:
+def _replace_marker(sub, column, old, new):
+    if column not in ("eve_day", "soon_day"):
+        raise ValueError("Неизвестное напоминание")
     connection = _connection()
-    if connection:
-        try:
-            for column, value in values.items():
-                if column in ("eve_day", "soon_day"):
-                    connection.execute(f"UPDATE retake_subs SET {column}=? WHERE user_id=? AND key=?",
-                                       (value, user_id, key))
-            connection.commit()
-        finally:
-            connection.close()
+    if not connection:
+        return False
+    try:
+        with connection:
+            return connection.execute(
+                f"UPDATE retake_subs SET {column}=? WHERE user_id=? AND key=? AND grp=? AND created_at=? AND {column}=?",
+                (new, sub["user_id"], sub["key"], sub["grp"], sub["created_at"], old),
+            ).rowcount == 1
+    finally:
+        connection.close()
+
+
+async def _deliver_once(send, sub, item, column):
+    # Резерв только для этой подписки и этапа. После сбоя процесса он истечёт.
+    stamp = item["day"] + "T" + (item.get("time") or "")
+    old = previous = sub[column]
+    if old.startswith("@"):
+        until, _, previous = old[1:].partition("|")
+        if float(until) > time.time():
+            return 0
+    if previous in (item["day"], stamp):
+        return 0
+    reservation = f"@{time.time() + 180}|{previous}"
+    if not await asyncio.to_thread(_replace_marker, sub, column, old, reservation):
+        return 0
+    try:
+        async with asyncio.timeout(120):
+            delivered = await send(sub["user_id"], message(item, soon=column == "soon_day"))
+    except Exception:
+        await asyncio.to_thread(_replace_marker, sub, column, reservation, previous)
+        raise
+    await asyncio.to_thread(_replace_marker, sub, column, reservation, stamp if delivered else previous)
+    return int(bool(delivered))
 
 
 async def _loop(send: Sender) -> None:

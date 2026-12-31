@@ -135,8 +135,9 @@ async def student_requested(user_id: str) -> None:
     for leader in leaders:
         try:
             if leader["telegramId"]:
-                await telegram_link.send_message(int(leader["telegramId"]), text, keyboard=buttons)
-            elif leader["vkId"] and cabinet_url_vk():
+                if await telegram_link.send_message(int(leader["telegramId"]), text, keyboard=buttons):
+                    continue
+            if leader["vkId"] and cabinet_url_vk():
                 await vk_link.send(int(leader["vkId"]),
                                    html.unescape(text.replace("<b>", "").replace("</b>", ""))
                                    + f"\n\nПодтвердить можно в кабинете старосты: {cabinet_url_vk()}")

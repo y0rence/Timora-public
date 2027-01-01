@@ -2,6 +2,26 @@
 
 [Документация проекта](../README.md) · [Сообщить об уязвимости](../../SECURITY.md)
 
+[Защита по платформам](https://mytimora.ru/security/#platforms) · [Проверки GitHub](https://github.com/y0rence/Timora-public/actions/workflows/checks.yml) · [Обработка данных](https://mytimora.ru/privacy/)
+
+## Как сверить выпуск Android
+
+Для бета-версии **1.8.2** опубликованный файл проверен 1 января 2027 года. Утилита Android SDK подтвердила подписи v1 и v2. Скачайте [файл этой версии](https://mytimora.ru/downloads/Timora-Android-1.8.2.apk) и выполните команды из каталога загрузок. Нужен Android SDK Build Tools.
+
+```sh
+shasum -a 256 Timora-Android-1.8.2.apk
+apksigner verify --verbose --print-certs Timora-Android-1.8.2.apk
+```
+
+| Значение | SHA-256 |
+| --- | --- |
+| Файл APK 1.8.2 | `2c9cba65201336eddafc7f48bc11d1d4fb2cdf2ea86fb5eb4f9f0a2fee58c1ba` |
+| Сертификат подписанта | `70aba85d1cab0c812c13f985b8b7f9577fc9a8514e471b4d405175a9e1312c19` |
+
+Хеш файла меняется между версиями. Сравнивайте его с тем же выпуском. При несовпадении или ошибке проверки приостановите установку и обратитесь в поддержку. [Инструкция Android](https://developer.android.com/tools/apksigner) · [Данные TLS обоих доменов](https://mytimora.ru/security/#tls)
+
+## Границы проверки кода
+
 Состояние на 26 декабря 2026 года. Оценка относится к проверенным сценариям этого среза. Полноценная независимая оценка, сертификация и буквальное выполнение всех требований стандартов не заявляются.
 
 | Подход | Что подтверждено кодом и тестами | Что ещё нужно подтвердить |

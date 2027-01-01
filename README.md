@@ -4,12 +4,20 @@
 
 <h1 align="center">Timora Table</h1>
 
-<p align="center">Расписание вузов, экзамены, оценки и PDF-учебники</p>
+<p align="center">Независимый студенческий проект · расписание, экзамены, оценки и учебники</p>
 <p align="center">
   <a href="https://y0rence.github.io/Timora-public/"><strong>Интерактивный обзор</strong></a> ·
-  <a href="https://apps.apple.com/ru/app/timora-table/id6809709036">App Store</a> ·
+  <a href="https://mytimora.ru/app/table/">Войти через браузер</a> ·
   <a href="docs/README.md">Документация</a> ·
   <a href="docs/SELF_HOSTING.md">Свой сервер</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/y0rence/Timora-public/actions/workflows/checks.yml"><img src="https://github.com/y0rence/Timora-public/actions/workflows/checks.yml/badge.svg?branch=main" alt="Статус тестов main"></a><br>
+  <a href="SECURITY.md">Безопасность</a> ·
+  <a href="https://mytimora.ru/security/#tls">Сертификаты и подпись APK</a> ·
+  <a href="LICENSE.md">Права на материалы</a> ·
+  <a href="NOTICE.md">Лицензии компонентов</a>
 </p>
 
 <p align="center">

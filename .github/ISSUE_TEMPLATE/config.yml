@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Поддержка и уязвимости
+  - name: Сообщить об уязвимости конфиденциально
+    url: https://github.com/y0rence/Timora-public/security/advisories/new
+    about: Закрытый отчёт для команды проекта. Удалите из материалов личные данные.
+  - name: Поддержка по аккаунту
     url: https://t.me/timora_support
     about: Вопросы по аккаунту, личные данные и закрытые сообщения об уязвимостях.
